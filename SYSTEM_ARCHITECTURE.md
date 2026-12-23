@@ -18,6 +18,9 @@ The current system provides:
 - Community posts, images, editing, likes, and replies.
 - User and provider-specific notifications.
 - Cloudinary image uploads.
+- Hybrid platform- and tenant-scoped contact messages, including clinic-specific inquiries.
+
+The contact-message design and detailed request flows are also documented in [`docs/hybrid-contact-message-architecture.md`](docs/hybrid-contact-message-architecture.md).
 
 ### Main technologies
 
@@ -134,6 +137,7 @@ File: `backend/src/middleware/rateLimiters.js`
 - General API limit: 300 requests per 15 minutes.
 - Authentication limit: 10 failed attempts per 15 minutes.
 - Successful authentication requests are skipped by the authentication limiter.
+- Public contact submissions: 8 requests per 15 minutes.
 
 ## 4. Authentication Workflow
 
@@ -232,6 +236,7 @@ The following records contain a `tenantId`:
 - Notifications
 - Community posts
 - Comments
+- Tenant contact messages (`tenantId` is `null` for platform messages)
 
 ### Tenant creation
 
@@ -240,6 +245,8 @@ Endpoint:
 ```text
 POST /api/tenants
 ```
+
+The Platform Admin dashboard currently creates tenants through `POST /api/platform-admin/tenants`; `POST /api/tenants` remains an additional Platform Admin-protected endpoint.
 
 Requirements:
 
@@ -399,7 +406,7 @@ Profile data includes phone, avatar, bio, address, city, state, and postal code.
 
 | Method | Endpoint | Auth | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/tenants` | Admin | Create a tenant |
+| POST | `/api/tenants` | Platform Admin | Create a tenant (additional endpoint; dashboard uses `/api/platform-admin/tenants`) |
 
 ### Clinics
 
@@ -425,6 +432,73 @@ Clinic fields include:
 - Owner provider
 
 Nearby search accepts longitude, latitude, max distance, result limit, city, and specialty. Maximum distance is clamped to 100 meters through 100 kilometers. Clinic coordinates are stored as `[longitude, latitude]` and converted to Leaflet `[latitude, longitude]` in the frontend.
+
+### Tenant Admin APIs
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/overview` | Tenant-scoped counts and recent appointments |
+| GET | `/api/admin/users` | List tenant memberships with user details |
+| PATCH | `/api/admin/users/:userId` | Change tenant role, membership verification, or status |
+| GET | `/api/admin/clinics` | List tenant clinics and owners |
+| DELETE | `/api/admin/clinics/:clinicId` | Delete a clinic and its tenant appointments/reviews |
+| GET | `/api/admin/appointments` | List tenant appointments |
+| PATCH | `/api/admin/appointments/:appointmentId` | Update tenant appointment status |
+| GET | `/api/admin/reviews` | List tenant reviews |
+| DELETE | `/api/admin/reviews/:reviewId` | Delete a review and recalculate clinic rating |
+| GET | `/api/admin/posts` | List tenant community posts |
+| DELETE | `/api/admin/posts/:postId` | Delete a post and its tenant comments |
+| GET | `/api/admin/audit-logs` | List tenant audit events; optionally filter by action |
+
+These routes are mounted at `/api/admin` and all require an authenticated active `tenant_admin` membership in the resolved tenant.
+
+### Platform Admin APIs
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/platform-admin/overview` | Cross-platform counts |
+| GET | `/api/platform-admin/tenants` | List tenants |
+| POST | `/api/platform-admin/tenants` | Create tenant with slug, domain, and branding |
+| PATCH | `/api/platform-admin/tenants/:tenantId` | Update tenant activation, domain, or branding |
+| DELETE | `/api/platform-admin/tenants/:tenantId` | Permanently delete a non-default tenant and selected tenant-owned data |
+| GET | `/api/platform-admin/users` | List global users and memberships |
+| PATCH | `/api/platform-admin/users/:userId` | Reassign tenant, update role, or update verification |
+| PATCH | `/api/platform-admin/users/:userId/account-status` | Suspend/reactivate a global user account |
+| GET | `/api/platform-admin/memberships` | List/filter tenant memberships |
+| PATCH | `/api/platform-admin/memberships/:membershipId/status` | Activate, suspend, or revoke a membership |
+| GET | `/api/platform-admin/clinics` | List clinics across tenants; optional tenant filter |
+| DELETE | `/api/platform-admin/clinics/:clinicId` | Delete a clinic and its appointments/reviews |
+| GET | `/api/platform-admin/posts` | List posts across tenants; optional tenant filter |
+| DELETE | `/api/platform-admin/posts/:postId` | Delete a post and its comments |
+| GET | `/api/platform-admin/audit-logs` | List/filter cross-platform audit events |
+
+These routes are mounted at `/api/platform-admin` and require the independent `platform_admin` entry in `PlatformRole`.
+
+### Contact messages
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/contact` | Public; optional authentication | Submit a platform or tenant/clinic inquiry |
+| GET | `/api/admin/messages` | Tenant Admin | List messages for the active tenant |
+| GET | `/api/admin/messages/:messageId` | Tenant Admin | Read a tenant-scoped message |
+| PATCH | `/api/admin/messages/:messageId/status` | Tenant Admin | Set status to `new`, `read`, or `closed` |
+| POST | `/api/admin/messages/:messageId/reply` | Tenant Admin | Save a reply and email the sender |
+| DELETE | `/api/admin/messages/:messageId` | Tenant Admin | Delete a tenant-scoped message |
+| GET | `/api/platform-admin/messages` | Platform Admin | List all messages; supports tenant/platform filters |
+| GET | `/api/platform-admin/messages/:messageId` | Platform Admin | Read any message |
+| PATCH | `/api/platform-admin/messages/:messageId/status` | Platform Admin | Set status to `new`, `read`, or `closed` |
+| POST | `/api/platform-admin/messages/:messageId/reply` | Platform Admin | Save a reply and email the sender |
+| DELETE | `/api/platform-admin/messages/:messageId` | Platform Admin | Delete any message |
+| GET | `/api/provider/messages` | Provider | List clinic messages for owned clinics |
+| GET | `/api/provider/messages/:messageId` | Provider | Read a message for an owned clinic |
+| PATCH | `/api/provider/messages/:messageId/status` | Provider | Update status for an owned clinic's message |
+| POST | `/api/provider/messages/:messageId/reply` | Provider | Save a reply and email the sender |
+
+All inbox list endpoints support pagination, sender name/email search, category, and status filtering. Platform Admins can filter by tenant or platform-only messages. Provider queries are scoped server-side to the Provider's owned clinic IDs and active tenant. Providers cannot delete messages.
+
+The public form uses `scope: "platform"` by default. Clinic details provide a **Contact clinic** action that submits `scope: "tenant"` with a clinic ID. The server resolves the tenant from the existing tenant context and verifies the clinic belongs to it; submitted `tenantId` and `userId` values are rejected. A verified authenticated sender is linked automatically. Platform messages have `tenantId: null`; tenant messages store the resolved tenant ID.
+
+Clinic inquiries remain visible to the Tenant Admin for the whole tenant. The Provider who owns a clinic receives additional access only to that clinic's messages. Platform Admins can access all messages. Replies are persisted before email delivery; delivery failure is returned to the inbox without discarding the reply. Status changes, replies, and deletes are audited.
 
 ### Appointments
 
@@ -753,6 +827,20 @@ File: `backend/src/models/Pet.js`
 
 Notification uniqueness is enforced by tenant and unique key.
 
+### ContactMessage
+
+File: `backend/src/models/ContactMessage.js`
+
+- Sender name, email, optional phone, subject, category, and message body.
+- Optional verified sender `userId`.
+- Nullable `tenantId`: `null` identifies platform messages; a tenant reference identifies tenant messages.
+- Optional `clinicId` for clinic-specific inquiries.
+- Status: `new`, `read`, `replied`, or `closed`.
+- Embedded reply history with reply text, responding user ID/name/email, and timestamp.
+- `repliedBy`, `repliedAt`, and Mongoose timestamps.
+
+Tenant Admin access is based on `tenantId`. Provider access additionally requires `clinicId` to match a clinic where `Clinic.owner` is the current Provider in that tenant. Platform Admin access is cross-tenant.
+
 ## 8. Frontend Routes and Pages
 
 ### Public routes
@@ -763,9 +851,9 @@ Notification uniqueness is enforced by tenant and unique key.
 | `/login` | AuthPage | Login |
 | `/signup` | AuthPage | Signup |
 | `/find-vets` | FindVetsPage | Clinic search and map |
-| `/find-vets/:clinicId` | ClinicDetailsPage | Clinic detail, reviews, and directions |
+| `/find-vets/:clinicId` | ClinicDetailsPage | Clinic detail, reviews, directions, and Contact clinic action |
 | `/about` | AboutPage | About content |
-| `/contact` | ContactPage | Contact information |
+| `/contact` | ContactPage | Platform Contact Us and tenant-specific clinic inquiry form |
 | `/services` | ServicesPage | Service information |
 | `/community` | CommunityPage | Public community feed |
 
@@ -788,8 +876,24 @@ Notification uniqueness is enforced by tenant and unique key.
 | `/provider/dashboard` | ProviderDashboard | Provider overview |
 | `/provider/clinics` | ProviderClinicsPage | Clinic CRUD and image management |
 | `/provider/appointments` | ProviderAppointmentsPage | Provider appointment management |
+| `/provider/messages` | ProviderMessagesPage | Messages for clinics owned by the Provider |
 
-Provider routes are protected by `ProviderRoute`. Admins do not currently have a dedicated frontend dashboard.
+Provider routes are protected by `ProviderRoute`. Admins use their role-specific dashboard routes.
+
+### Tenant Admin routes
+
+| Route | Page | Guard | Purpose |
+| --- | --- | --- | --- |
+| `/admin/*` | `AdminDashboardPage` | `AdminRoute` | Tenant-scoped dashboard with stateful tabs for Overview, Users, Clinics, Appointments, Reviews, Community, Audit logs, and Contact Messages |
+
+### Platform Admin routes
+
+| Route | Page | Guard | Purpose |
+| --- | --- | --- | --- |
+| `/platform-admin` | `PlatformAdminPage` | `PlatformAdminRoute` | Cross-tenant administration and dashboard |
+| `/platform-admin/messages` | `PlatformAdminPage` | `PlatformAdminRoute` | Cross-tenant contact inbox |
+
+The Platform Admin page has stateful tabs for Tenants, Users, Clinics, Community, Audit logs, Memberships, and Contact Messages. Platform overview metrics are loaded alongside the initial tenant and user data.
 
 ## 9. Frontend Workflows
 
@@ -803,7 +907,19 @@ Provider routes are protected by `ProviderRoute`. Admins do not currently have a
 6. User can search by clinic, specialty, or city.
 7. User can request browser location.
 8. Nearby search uses radius and specialty filters.
-9. Clinic details provide reviews, directions, and booking entry.
+9. Clinic details provide reviews, directions, booking, and a clinic-specific contact entry point.
+
+### Contact message workflow
+
+1. A general inquiry from `/contact` is submitted as a platform message with `tenantId: null`.
+2. A clinic inquiry starts from the clinic details page and carries its clinic ID and tenant scope.
+3. Global `resolveTenant` middleware selects the active tenant using the existing request context; the contact controller verifies the clinic belongs to it.
+4. An authenticated, verified sender is associated with their account; anonymous submissions remain supported.
+5. The Tenant Admin inbox shows all messages for that tenant. The assigned Provider sees messages only for clinics they own. The Platform Admin inbox can show every message.
+6. Authorized inbox users can read, reply, and update status. Providers cannot delete; Tenant and Platform Admins can delete.
+7. Replies are saved with actor and timestamp before the sender email is attempted. Administrative changes are recorded in AuditLog.
+
+Incoming-message email notifications to admins or Providers are not currently sent; authorized users see messages in their inbox. Email is used for replies to the sender.
 
 ### Provider clinic management
 
@@ -896,6 +1012,7 @@ Provider routes are protected by `ProviderRoute`. Admins do not currently have a
 - Provider Home
 - Appointments
 - Clinics
+- Clinic messages for owned clinics
 - My Profile
 - About
 - Contact
@@ -905,20 +1022,23 @@ Providers intentionally do not see the user-facing Find a vet and Services links
 ### Tenant Admin
 
 - `/admin`
-- Tenant-scoped dashboard and statistics
-- Tenant user and membership management
-- Tenant clinic, appointment, review, and community moderation
-- Tenant audit logs
+- Tabs: Overview, Users, Clinics, Appointments, Reviews, Community, Audit logs, Contact Messages.
+- Overview statistics and recent appointments are tenant-scoped.
+- User and membership management is limited to the active tenant.
+- Clinic, appointment, review, and community moderation is limited to the active tenant.
+- Contact inbox: `/admin/messages`.
+- Audit logs are tenant-scoped.
 
 ### Platform Admin
 
 - `/platform-admin`
-- Cross-tenant dashboard and statistics
-- Tenant creation, editing, activation, and deletion
-- Domain and branding configuration
-- Cross-tenant user, membership, clinic, and community management
-- Account and membership suspension
-- Platform audit logs
+- Tabs: Tenants, Users, Clinics, Community, Audit logs, Memberships, Contact Messages.
+- Cross-tenant statistics and data management.
+- Tenant creation, editing, activation, permanent deletion (except the default tenant), domain, and branding management.
+- Cross-tenant user and membership assignment, role management, verification, account suspension, and membership status management.
+- Cross-tenant clinic and community moderation.
+- Contact inbox: `/platform-admin/messages`.
+- Audit logs can be filtered by tenant and action.
 
 ## 11. Environment Configuration
 
@@ -1024,6 +1144,10 @@ Current controls:
 - Review ownership and completed-appointment checks.
 - Community author checks for editing and deletion.
 - Recipient checks when reading or marking notifications.
+- Contact message submissions reject client-supplied tenant/user IDs and validate clinic ownership against the resolved tenant.
+- Tenant Admin contact queries are tenant-scoped; Provider contact queries are additionally scoped to owned clinic IDs; Platform Admin access is separately role-guarded.
+- Contact submission has a dedicated rate limit in addition to the general API limit.
+- Reply email HTML escapes dynamic content, and replies persist before delivery is attempted.
 - Rate limiting for general and authentication APIs.
 
 ## 14. Current Limitations and Risks
@@ -1042,7 +1166,8 @@ Current controls:
 - No provider availability, working hours, slot locking, or overlap detection for appointments.
 - No recurring appointment scheduling; recurring support currently applies to vaccination due dates.
 - No AI symptom checker backend.
-- Contact page has no backend submission workflow.
+- New contact messages do not currently trigger email/in-app notifications to Tenant Admins or Providers; they are visible in their authorized inboxes.
+- Provider inbox access follows `Clinic.owner`; a separate clinic-provider assignment model is not implemented.
 - Several home page sections still use mock/static data.
 
 ### Operational risks
@@ -1066,11 +1191,19 @@ Current controls:
 - `backend/src/config/cloudinary.js`
 - `backend/src/config/passport.js`
 - `backend/src/controllers/`
+- `backend/src/controllers/contact.controller.js`
 - `backend/src/middleware/`
+- `backend/src/middleware/contactValidators.js`
+- `backend/src/middleware/optionalProtectRoute.js`
 - `backend/src/models/`
+- `backend/src/models/ContactMessage.js`
 - `backend/src/routes/`
+- `backend/src/routes/contact.routes.js`
+- `backend/src/routes/provider.routes.js`
+- `backend/src/services/contactMessage.service.js`
 - `backend/src/services/notification.service.js`
 - `backend/src/services/tenantMigration.service.js`
+- `backend/src/utils/sendEmail.js`
 - `backend/src/uploads/upload.js`
 - `backend/src/utils/`
 
@@ -1085,6 +1218,9 @@ Current controls:
 - `frontend/src/features/Auth/`
 - `frontend/src/features/Appointments/`
 - `frontend/src/features/Clinics/`
+- `frontend/src/features/Contact/`
+- `frontend/src/features/Contact/services/contactApi.js`
+- `frontend/src/features/Admin/components/ContactInbox.jsx`
 - `frontend/src/features/Community/`
 - `frontend/src/features/Pets/`
 - `frontend/src/features/Profile/`
@@ -1104,3 +1240,96 @@ Current controls:
 8. Add SMS and push delivery through configured providers.
 9. Replace remaining home page mock data with API-backed data.
 10. Add optional MongoDB transaction support for cross-record tenant deletion and reassignment.
+
+## 17. Admin Dashboard Architecture and Request Flows
+
+The Tenant Admin and Platform Admin consoles share React, Axios, authentication bootstrap, and audit infrastructure, but use separate role guards, API routers, controller logic, and data scopes.
+
+```mermaid
+flowchart TD
+  Browser[Admin browser] --> AuthState[AuthProvider current user]
+  AuthState --> TenantGuard[AdminRoute]
+  AuthState --> PlatformGuard[PlatformAdminRoute]
+  TenantGuard --> TenantUI[AdminDashboardPage]
+  PlatformGuard --> PlatformUI[PlatformAdminPage]
+  TenantUI --> TenantAPI["/api/admin/*"]
+  PlatformUI --> PlatformAPI["/api/platform-admin/*"]
+  TenantAPI --> Resolve[resolveTenant]
+  PlatformAPI --> Resolve
+  Resolve --> Protect[protectRoute: verify JWT and load account]
+  Protect --> TenantRole[requireTenantRole: active tenant membership]
+  Protect --> PlatformRole[requirePlatformAdmin: PlatformRole record]
+  TenantRole --> TenantController[admin.controller]
+  PlatformRole --> PlatformController[platformAdmin.controller]
+  TenantController --> TenantDB[(MongoDB, tenantId-scoped)]
+  PlatformController --> GlobalDB[(MongoDB, cross-tenant)]
+  TenantController --> Audit[AuditLog]
+  PlatformController --> Audit
+```
+
+### Shared identity and authorization
+
+1. `AuthProvider` bootstraps the current user from the existing authentication API; the frontend route guard displays the correct console or redirects users without the corresponding role.
+2. Axios sends the HTTP-only JWT cookie and, where selected, the existing `x-tenant-slug` header.
+3. Global backend middleware resolves the active tenant before the admin router runs.
+4. `protectRoute` verifies the JWT, loads the current user from MongoDB, checks account suspension, and resolves membership/platform role context.
+5. Tenant Admin APIs then require an active `TenantMembership` with role `tenant_admin`. Controller queries use `req.tenantId`.
+6. Platform Admin APIs independently require a `PlatformRole` with role `platform_admin`. They can query across tenant boundaries.
+
+The frontend guards improve navigation but do not grant API access. Backend middleware and database query scopes are authoritative. A tenant role and the global Platform Admin role are distinct; platform privileges are not inferred only from a tenant membership.
+
+### Tenant Admin request and workflow
+
+`AdminRoute` protects `/admin/*`; `AdminDashboardPage` presents the tenant dashboard shell and stateful tabs. Selecting a tab triggers the matching API request through `adminApi.js`; the Contact Messages tab is the dedicated `/admin/messages` route and uses the shared inbox.
+
+Typical request sequence:
+
+1. The admin opens `/admin`; `AdminRoute` checks the current tenant role.
+2. The dashboard loads the Overview endpoint, or loads data when another tab is selected.
+3. The request passes through tenant resolution, authentication, and `requireTenantRole("tenant_admin")`.
+4. The controller queries or mutates records with the active `req.tenantId`.
+5. The frontend displays the result and reports API failures; destructive UI actions ask for confirmation.
+
+Tenant capabilities:
+
+- **Overview:** tenant membership, provider, clinic, pet, appointment, pending-appointment, review, and post counts; recent appointments.
+- **Users:** list tenant memberships; change tenant role, membership verification, and membership status. Self-role changes and removal of the last active Tenant Admin are blocked.
+- **Clinics:** list tenant clinics and owners; delete a tenant clinic with its appointments and reviews.
+- **Appointments:** list tenant appointments and update status among pending, confirmed, completed, and cancelled.
+- **Reviews:** list tenant reviews; delete a review and recalculate clinic rating/count.
+- **Community:** list and delete tenant posts and associated comments.
+- **Audit logs:** view up to 500 tenant logs, optionally filtered by action.
+- **Contact Messages:** view and manage all messages for the tenant; reply, status changes, and deletion remain tenant-scoped.
+
+Relevant frontend and backend files are `frontend/src/features/Admin/pages/AdminDashboardPage.jsx`, `frontend/src/features/Admin/services/adminApi.js`, `backend/src/routes/admin.routes.js`, and `backend/src/controllers/admin.controller.js`.
+
+### Platform Admin request and workflow
+
+`PlatformAdminRoute` protects `/platform-admin` and `/platform-admin/messages`; `PlatformAdminPage` provides the platform console. The page loads overview metrics, tenants, and users on initial entry, then fetches clinics, community posts, memberships, or audit logs as their tabs are selected. Tenant editing is handled in a dialog; account, membership, and destructive changes are performed from the corresponding management sections.
+
+Typical request sequence:
+
+1. The admin opens the platform dashboard; the frontend checks the current platform-admin identity.
+2. The request passes through tenant resolution and `protectRoute`, then `requirePlatformAdmin` verifies the server-side `PlatformRole`.
+3. Platform controllers query globally unless an endpoint accepts a specific tenant filter.
+4. Mutations validate requested values, apply cross-collection membership/role changes as needed, and write audit records.
+5. The UI refreshes its local state and displays failures or confirmation prompts.
+
+Platform capabilities:
+
+- **Overview:** platform-wide tenant, active-tenant, user, admin, provider, clinic, pet, appointment, review, and post counts.
+- **Tenants:** create tenants with slug, optional subdomain/custom domain, and branding; edit or activate/deactivate; permanently delete non-default tenants.
+- **Users:** list users and memberships; reassign a user's tenant, change roles, and update verification. Platform-role assignment is stored separately from tenant membership.
+- **Account status:** suspend or reactivate global accounts; an admin cannot suspend their own account.
+- **Memberships:** filter memberships by tenant/user and activate, suspend, or revoke; self-revocation and removal of a tenant's last active Tenant Admin are blocked.
+- **Clinics and community:** cross-tenant lists with optional tenant filters; delete clinics with appointments/reviews and posts with comments.
+- **Audit logs:** query up to 500 events, optionally filtered by tenant and action.
+- **Contact Messages:** view platform and tenant messages, filter by tenant, reply, update status, and delete.
+
+Relevant frontend and backend files are `frontend/src/features/Admin/pages/PlatformAdminPage.jsx`, `frontend/src/features/Admin/services/platformAdminApi.js`, `backend/src/routes/platformAdmin.routes.js`, and `backend/src/controllers/platformAdmin.controller.js`.
+
+### Audit and destructive-action boundaries
+
+Admin mutation audit records are written through `createAuditLog` and include actor, action, target, optional tenant, details, IP address, user agent, and timestamp. The Tenant Admin audit endpoint always filters by the active tenant; the Platform Admin endpoint can filter across all tenants or narrow to one.
+
+Tenant deletion is permanent and removes several categories of tenant-owned records. The current deletion cascade in `platformAdmin.controller.js` does not include `ContactMessage`; tenant messages may therefore remain with a reference to a deleted tenant. This should be resolved before relying on permanent tenant deletion in production.
