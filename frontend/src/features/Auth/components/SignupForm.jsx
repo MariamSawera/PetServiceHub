@@ -202,7 +202,7 @@ export default function SignupForm() {
             type="button"
             className="flex cursor-pointer items-center justify-center gap-2.5 rounded-[10px] border-[1.5px] border-[var(--theme-border)] bg-[var(--theme-surface)] p-3 text-sm font-semibold text-[var(--theme-text-strong)] transition hover:bg-[var(--theme-surface-muted)]"
             onClick={() => {
-              window.location.href = googleLoginUrl;
+              window.location.href = googleLoginUrl();
             }}
           >
             <GoogleIcon /> Google

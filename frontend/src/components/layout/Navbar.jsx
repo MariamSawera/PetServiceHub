@@ -25,6 +25,7 @@ import { useTenant } from '../../app/providers/tenantContext';
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from '../../features/Notifications/services/notificationApi';
 import { getProfile } from '../../features/Profile/services/profileApi';
 import pawLogo from '../../assets/paw.png';
+import { getTenantRole } from '../../features/Auth/utils/roleNavigation';
 
 const GUEST_LINKS = [
   { label: 'Home', to: '/', icon: House },
@@ -130,21 +131,23 @@ export default function Navbar() {
 
   const visibleNotifications = user ? notifications : [];
   const visibleUnreadCount = user ? unreadCount : 0;
-  const visibleNavLinks = user?.role === 'provider'
-    ? PROVIDER_LINKS
-    : user?.role === 'platform_admin'
+  const tenantRole = getTenantRole(user);
+  const isPlatformAdmin = user?.isPlatformAdmin || user?.role === 'platform_admin';
+  const visibleNavLinks = isPlatformAdmin
       ? PLATFORM_ADMIN_LINKS
-    : user?.role === 'admin'
-      ? ADMIN_LINKS
+      : tenantRole === 'tenant_admin'
+        ? ADMIN_LINKS
+        : tenantRole === 'provider'
+          ? PROVIDER_LINKS
       : user
         ? USER_LINKS
         : GUEST_LINKS;
   const displayName = user?.name
-    || (user?.role === 'provider'
+    || (tenantRole === 'provider'
       ? 'Service provider'
-      : user?.role === 'platform_admin'
+      : isPlatformAdmin
         ? 'Platform administrator'
-        : user?.role === 'admin'
+        : tenantRole === 'tenant_admin'
           ? 'Administrator'
           : 'User');
   const avatar = user ? profile?.avatar : undefined;
@@ -176,7 +179,7 @@ export default function Navbar() {
     setUnreadCount(0);
   };
 
-  const isProvider = user?.tenantRole === 'provider' || user?.role === 'provider';
+  const isProvider = tenantRole === 'provider';
 
   return (
     <header className={`sticky top-0 z-50 border-b bg-white/95 backdrop-blur ${isProvider ? 'border-indigo-100' : 'border-teal-100'}`}>
@@ -326,7 +329,9 @@ function Avatar({ avatar, initials, provider, small = false }) {
 }
 
 function ProfilePanel({ user, avatar, tenantSlug, onTenantSwitch, onLogout }) {
-  const provider = user.tenantRole === 'provider' || user.role === 'provider';
+  const provider = getTenantRole(user) === 'provider';
+  const tenantAdmin = getTenantRole(user) === 'tenant_admin';
+  const platformAdmin = user.isPlatformAdmin || user.role === 'platform_admin';
   const initials = (user.name || 'User').split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
   return (
     <div className="absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xl shadow-slate-200/60">
@@ -338,14 +343,12 @@ function ProfilePanel({ user, avatar, tenantSlug, onTenantSwitch, onLogout }) {
         </div>
       </div>
       <div className="p-2">
-        <Link to={provider ? '/profile' : '/profile'} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700">
-          <UserRound size={16} /> My Profile
-        </Link>
-        <Link to={provider ? '/provider/appointments' : '/appointments'} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700">
-          <CalendarDays size={16} /> Appointments
-        </Link>
-          {!provider && <Link to="/reminders" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><Bell size={16} /> Reminders</Link>}
-        {!provider && <Link to="/pets" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><PawPrint size={16} /> My Pets</Link>}
+        {!tenantAdmin && !platformAdmin && <Link to="/profile" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><UserRound size={16} /> My Profile</Link>}
+        {!tenantAdmin && !platformAdmin && <Link to={provider ? '/provider/appointments' : '/appointments'} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><CalendarDays size={16} /> Appointments</Link>}
+        {!provider && !tenantAdmin && !platformAdmin && <Link to="/reminders" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><Bell size={16} /> Reminders</Link>}
+        {!provider && !tenantAdmin && !platformAdmin && <Link to="/pets" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><PawPrint size={16} /> My Pets</Link>}
+        {tenantAdmin && <Link to="/admin" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><ShieldCheck size={16} /> Admin dashboard</Link>}
+        {platformAdmin && <Link to="/platform-admin" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-teal-700"><Globe2 size={16} /> Platform dashboard</Link>}
         {user.memberships?.length > 1 && (
           <label className="mt-1 block rounded-xl px-3 py-2 text-xs font-semibold text-slate-600">
             <span className="mb-1.5 block">Workspace</span>

@@ -12,5 +12,6 @@ export const getAdminReviews = () => api.get('/api/admin/reviews');
 export const deleteAdminReview = (reviewId) => api.delete(`/api/admin/reviews/${reviewId}`);
 export const getAdminPosts = () => api.get('/api/admin/posts');
 export const deleteAdminPost = (postId) => api.delete(`/api/admin/posts/${postId}`);
-export const getTenantAuditLogs = () => api.get('/api/admin/audit-logs');
+export const getTenantAuditLogs = (action) =>
+  api.get('/api/admin/audit-logs', { params: action ? { action } : undefined });
 export const createTenant = (payload) => api.post('/api/tenants', payload);

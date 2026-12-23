@@ -13,8 +13,13 @@ export const deletePlatformClinic = (clinicId) => api.delete(`/api/platform-admi
 export const getPlatformPosts = (tenantId) =>
   api.get('/api/platform-admin/posts', { params: tenantId ? { tenantId } : undefined });
 export const deletePlatformPost = (postId) => api.delete(`/api/platform-admin/posts/${postId}`);
-export const getPlatformAuditLogs = (tenantId) =>
-  api.get('/api/platform-admin/audit-logs', { params: tenantId ? { tenantId } : undefined });
+export const getPlatformAuditLogs = ({ tenantId, action } = {}) =>
+  api.get('/api/platform-admin/audit-logs', {
+    params: {
+      ...(tenantId ? { tenantId } : {}),
+      ...(action ? { action } : {}),
+    },
+  });
 export const getPlatformMemberships = (tenantId) =>
   api.get('/api/platform-admin/memberships', { params: tenantId ? { tenantId } : undefined });
 export const updatePlatformMembershipStatus = (membershipId, status) =>

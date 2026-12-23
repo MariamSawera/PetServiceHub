@@ -10,7 +10,7 @@ export default function Home() {
     <main>
       <Hero />
       <QuickActions />
-      <div className="grid items-stretch lg:grid-cols-[minmax(0,3fr)_minmax(250px,1fr)]">
+      <div className="mx-auto grid w-full max-w-[1400px] items-stretch lg:grid-cols-[minmax(0,3fr)_minmax(250px,1fr)]">
         <NearbyClinics />
         <TopRatedVets />
       </div>

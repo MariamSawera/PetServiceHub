@@ -11,7 +11,7 @@ export default function NearbyClinics() {
   }, []);
 
   return (
-    <section className="h-full px-6 py-6 md:px-12">
+    <section className="h-full px-6 py-6 md:px-10">
       <div className="mb-5 flex items-center justify-between">
         <h2 className="text-xl font-bold text-slate-900">Nearby Vet Clinics</h2>
         {/* TODO(backend): link to full clinics directory page */}

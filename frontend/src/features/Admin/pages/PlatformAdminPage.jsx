@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Building2, Globe2, Plus, ShieldCheck, Trash2, UsersRound, ClipboardList, Stethoscope, MessageSquareText } from 'lucide-react';
+import { Building2, CalendarDays, ClipboardList, Globe2, LogOut, MessageSquareText, PawPrint, Plus, ShieldCheck, Star, Stethoscope, Trash2, UsersRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../Auth/context/useAuth';
 import {
   createPlatformTenant,
   deletePlatformClinic,
@@ -18,7 +20,18 @@ import {
   updatePlatformMembershipStatus,
 } from '../services/platformAdminApi';
 
+const PLATFORM_TABS = [
+  { id: 'tenants', label: 'Tenants', icon: Building2 },
+  { id: 'users', label: 'Users', icon: UsersRound },
+  { id: 'clinics', label: 'Clinics', icon: Stethoscope },
+  { id: 'posts', label: 'Community', icon: MessageSquareText },
+  { id: 'audit', label: 'Audit logs', icon: ClipboardList },
+  { id: 'memberships', label: 'Memberships', icon: ShieldCheck },
+];
+
 export default function PlatformAdminPage() {
+  const navigate = useNavigate();
+  const { logout } = useAuth();
   const [tab, setTab] = useState('tenants');
   const [overview, setOverview] = useState(null);
   const [tenants, setTenants] = useState([]);
@@ -34,6 +47,9 @@ export default function PlatformAdminPage() {
   const [clinics, setClinics] = useState([]);
   const [posts, setPosts] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [auditTenantId, setAuditTenantId] = useState('');
+  const [auditAction, setAuditAction] = useState('');
+  const [appliedAuditFilters, setAppliedAuditFilters] = useState({ tenantId: '', action: '' });
   const [memberships, setMemberships] = useState([]);
   const [editingTenant, setEditingTenant] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -59,9 +75,25 @@ export default function PlatformAdminPage() {
   useEffect(() => {
     if (tab === 'clinics') getPlatformClinics().then(({ data }) => setClinics(data)).catch((e) => setError(e.response?.data?.message || 'Could not load clinics'));
     if (tab === 'posts') getPlatformPosts().then(({ data }) => setPosts(data)).catch((e) => setError(e.response?.data?.message || 'Could not load posts'));
-    if (tab === 'audit') getPlatformAuditLogs().then(({ data }) => setAuditLogs(data)).catch((e) => setError(e.response?.data?.message || 'Could not load audit logs'));
     if (tab === 'memberships') getPlatformMemberships().then(({ data }) => setMemberships(data)).catch((e) => setError(e.response?.data?.message || 'Could not load memberships'));
   }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'audit') return undefined;
+    let active = true;
+    setError('');
+    getPlatformAuditLogs(appliedAuditFilters)
+      .then(({ data }) => {
+        if (active) setAuditLogs(data);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError.response?.data?.message || 'Could not load audit logs');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [tab, appliedAuditFilters]);
 
   const submitTenant = async (event) => {
     event.preventDefault();
@@ -108,36 +140,71 @@ export default function PlatformAdminPage() {
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (logoutError) {
+      setError(logoutError.response?.data?.message || 'Could not log out');
+    }
+  };
+
   const stats = overview?.stats || {};
   return (
     <div className="min-h-screen bg-slate-50">
-      <main className="mx-auto max-w-7xl px-5 py-8 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-600">Platform control</p><h1 className="mt-1 text-3xl font-black text-slate-950">Platform Administration</h1></div>
-          <a href="/admin" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:border-teal-200">Open tenant admin</a>
+      <aside className="fixed bottom-0 left-0 top-0 z-40 hidden w-64 border-r border-slate-200 bg-white px-4 py-6 lg:flex lg:flex-col">
+        <div className="mb-8 flex items-center gap-3 px-2">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white"><Globe2 size={21} /></div>
+          <div><p className="font-black text-slate-950">PetServiceHub</p><p className="text-xs font-semibold text-slate-400">Platform Admin</p></div>
         </div>
+        <nav className="space-y-1">
+          {PLATFORM_TABS.map((item) => (
+            <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold transition ${tab === item.id ? 'bg-violet-50 text-violet-700' : 'text-slate-600 hover:bg-slate-50'}`}>
+              <item.icon size={18} />{item.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
 
-        {error && <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</div>}
-        {loading ? <div className="mt-6 rounded-2xl bg-white p-10 text-center text-sm text-slate-500">Loading...</div> : (
+      <main className="lg:ml-64">
+        <header className="border-b border-slate-200 bg-white px-5 py-4 lg:px-8">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
+            <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-600">Platform control</p><h1 className="mt-1 text-2xl font-black text-slate-950">{PLATFORM_TABS.find((item) => item.id === tab)?.label || 'Platform Administration'}</h1></div>
+            <div className="flex items-center gap-2">
+              <a href="/admin" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:border-teal-200">Open tenant admin</a>
+              <button type="button" onClick={handleLogout} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                <LogOut size={16} /> Log out
+              </button>
+            </div>
+          </div>
+          <nav className="mt-4 flex gap-2 overflow-x-auto lg:hidden">
+            {PLATFORM_TABS.map((item) => (
+              <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-bold ${tab === item.id ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                <item.icon size={14} />{item.label}
+              </button>
+            ))}
+          </nav>
+        </header>
+
+        <div className="mx-auto max-w-7xl p-5 lg:p-8">
+        {error && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</div>}
+        {loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500">Loading...</div> : (
           <>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[
-                ['Tenants', stats.tenants, Building2],
-                ['Active tenants', stats.activeTenants, Globe2],
-                ['Platform users', stats.users, UsersRound],
-                ['Tenant admins', stats.admins, ShieldCheck],
-              ].map(([label, value, Icon]) => (
-                <div key={label} className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between"><div><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black text-slate-950">{value || 0}</p></div><Icon className="text-violet-600" size={22} /></div></div>
+                { label: 'Total tenants', value: stats.tenants, Icon: Building2 },
+                { label: 'Active tenants', value: stats.activeTenants, Icon: Globe2 },
+                { label: 'Total users', value: stats.users, Icon: UsersRound },
+                { label: 'Total admins', value: stats.admins, Icon: ShieldCheck },
+                { label: 'Total providers', value: stats.providers, Icon: Stethoscope },
+                { label: 'Total clinics', value: stats.clinics, Icon: Building2 },
+                { label: 'Total pets', value: stats.pets, Icon: PawPrint },
+                { label: 'Total appointments', value: stats.appointments, Icon: CalendarDays },
+                { label: 'Total reviews', value: stats.reviews, Icon: Star },
+                { label: 'Total community posts', value: stats.posts, Icon: MessageSquareText },
+              ].map((card) => (
+                <div key={card.label} className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between"><div><p className="text-sm text-slate-500">{card.label}</p><p className="mt-2 text-3xl font-black text-slate-950">{card.value || 0}</p></div><card.Icon className="text-violet-600" size={22} /></div></div>
               ))}
-            </div>
-
-            <div className="mt-6 flex gap-2">
-              <button type="button" onClick={() => setTab('tenants')} className={`rounded-full px-4 py-2 text-sm font-bold ${tab === 'tenants' ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'}`}>Tenants</button>
-              <button type="button" onClick={() => setTab('users')} className={`rounded-full px-4 py-2 text-sm font-bold ${tab === 'users' ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'}`}>Users</button>
-              <button type="button" onClick={() => setTab('clinics')} className={`rounded-full px-4 py-2 text-sm font-bold ${tab === 'clinics' ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'}`}>Clinics</button>
-              <button type="button" onClick={() => setTab('posts')} className={`rounded-full px-4 py-2 text-sm font-bold ${tab === 'posts' ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'}`}>Community</button>
-              <button type="button" onClick={() => setTab('audit')} className={`rounded-full px-4 py-2 text-sm font-bold ${tab === 'audit' ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'}`}>Audit logs</button>
-              <button type="button" onClick={() => setTab('memberships')} className={`rounded-full px-4 py-2 text-sm font-bold ${tab === 'memberships' ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'}`}>Memberships</button>
             </div>
 
             {tab === 'tenants' && (
@@ -177,13 +244,16 @@ export default function PlatformAdminPage() {
             {tab === 'users' && (
               <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">User</th><th className="px-5 py-3">Tenant</th><th className="px-5 py-3">Role</th><th className="px-5 py-3">Status</th></tr></thead>
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">User</th><th className="px-5 py-3">Tenant</th><th className="px-5 py-3">Role</th><th className="px-5 py-3">Verification / Account</th></tr></thead>
                   <tbody>{users.map((item) => (
                     <tr key={item._id} className="border-t border-slate-100">
                       <td className="px-5 py-4"><p className="font-bold text-slate-900">{item.name}</p><p className="text-xs text-slate-400">{item.email}</p></td>
                       <td className="px-5 py-4"><select value={item.tenantId?._id || ''} onChange={async (event) => { try { const { data } = await updatePlatformUser(item._id, { tenantId: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not reassign user'); } }} className="max-w-48 rounded-lg border border-slate-200 px-2 py-2">{tenants.map((tenant) => <option key={tenant._id} value={tenant._id}>{tenant.name}</option>)}</select></td>
-                      <td className="px-5 py-4"><select value={item.role} onChange={async (event) => { try { const { data } = await updatePlatformUser(item._id, { role: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update role'); } }} className="rounded-lg border border-slate-200 px-2 py-2"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option><option value="platform_admin">Platform admin</option></select></td>
-                      <td className="px-5 py-4"><div className="flex flex-wrap gap-2"><span className={`rounded-full px-3 py-1 text-xs font-bold ${item.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.isVerified ? 'Verified' : 'Not verified'}</span><button type="button" onClick={async () => { try { const { data } = await updatePlatformAccountStatus(item._id, !item.suspended); setUsers((current) => current.map((user) => user._id === item._id ? { ...user, suspended: data.suspended } : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update account'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.suspended ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{item.suspended ? 'Account suspended' : 'Suspend account'}</button></div></td>
+                      <td className="px-5 py-4"><select value={item.role === 'tenant_admin' ? 'admin' : item.role} onChange={async (event) => { try { const { data } = await updatePlatformUser(item._id, { role: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update role'); } }} className="rounded-lg border border-slate-200 px-2 py-2"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option><option value="platform_admin">Platform admin</option></select></td>
+                      <td className="px-5 py-4"><div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={async () => { try { const { data } = await updatePlatformUser(item._id, { isVerified: !item.isVerified }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update verification'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.isVerified ? 'Verified' : 'Not verified'}</button>
+                        <button type="button" onClick={async () => { try { const { data } = await updatePlatformAccountStatus(item._id, !item.suspended); setUsers((current) => current.map((user) => user._id === item._id ? { ...user, suspended: data.suspended } : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update account'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.suspended ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{item.suspended ? 'Account suspended' : 'Suspend account'}</button>
+                      </div></td>
                     </tr>
                   ))}</tbody>
                 </table></div>
@@ -216,6 +286,19 @@ export default function PlatformAdminPage() {
 
             {tab === 'audit' && (
               <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <form onSubmit={(event) => { event.preventDefault(); setAppliedAuditFilters({ tenantId: auditTenantId, action: auditAction.trim() }); }} className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+                  <label className="min-w-52 text-xs font-bold text-slate-600">Tenant
+                    <select value={auditTenantId} onChange={(event) => setAuditTenantId(event.target.value)} className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700">
+                      <option value="">All tenants</option>
+                      {tenants.map((tenant) => <option key={tenant._id} value={tenant._id}>{tenant.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="min-w-52 flex-1 text-xs font-bold text-slate-600">Action
+                    <input value={auditAction} onChange={(event) => setAuditAction(event.target.value)} className="mt-1.5 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700" placeholder="Search by action, e.g. user.created" />
+                  </label>
+                  <button type="submit" className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-bold text-white">Filter</button>
+                  <button type="button" onClick={() => { setAuditTenantId(''); setAuditAction(''); setAppliedAuditFilters({ tenantId: '', action: '' }); }} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600">Clear</button>
+                </form>
                 <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">Time</th><th className="px-5 py-3">Actor</th><th className="px-5 py-3">Action</th><th className="px-5 py-3">Target</th><th className="px-5 py-3">Details</th></tr></thead>
                   <tbody>{auditLogs.map((log) => (
@@ -230,11 +313,23 @@ export default function PlatformAdminPage() {
                   <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">User</th><th className="px-5 py-3">Tenant</th><th className="px-5 py-3">Role</th><th className="px-5 py-3">Membership</th><th className="px-5 py-3">Account</th></tr></thead>
                   <tbody>{memberships.map((membership) => (
                     <tr key={membership._id} className="border-t border-slate-100">
-                      <td className="px-5 py-4"><p className="font-bold text-slate-900">{membership.userId?.name}</p><p className="text-xs text-slate-400">{membership.userId?.email}</p></td>
-                      <td className="px-5 py-4 text-slate-700">{membership.tenantId?.name}</td>
+                      <td className="px-5 py-4"><p className="font-bold text-slate-900">{membership.userId?.name || 'Unnamed account'}</p><p className="text-xs text-slate-400">{membership.userId?.email || 'Email unavailable'}</p></td>
+                      <td className="px-5 py-4 text-slate-700">{membership.tenantId?.name || 'Tenant unavailable'}</td>
                       <td className="px-5 py-4 text-slate-700">{membership.role}</td>
-                      <td className="px-5 py-4"><select value={membership.status} onChange={async (event) => { try { const { data } = await updatePlatformMembershipStatus(membership._id, event.target.value); setMemberships((current) => current.map((item) => item._id === membership._id ? data : item)); } catch (e) { setError(e.response?.data?.message || 'Could not update membership'); } }} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
-                      <td className="px-5 py-4"><button type="button" onClick={async () => { try { await updatePlatformAccountStatus(membership.userId._id, !membership.userId.suspended); setMemberships((current) => current.map((item) => item.userId?._id === membership.userId._id ? { ...item, userId: { ...item.userId, suspended: !membership.userId.suspended } } : item)); } catch (e) { setError(e.response?.data?.message || 'Could not update account'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${membership.userId?.suspended ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{membership.userId?.suspended ? 'Suspended' : 'Active'}</button></td>
+                      <td className="px-5 py-4"><select value={membership.status} onChange={async (event) => {
+                        const nextStatus = event.target.value;
+                        if (nextStatus === membership.status) return;
+                        const memberName = membership.userId?.name || 'this member';
+                        const tenantName = membership.tenantId?.name || 'this tenant';
+                        if (!window.confirm(`Change ${memberName}'s membership in ${tenantName} from ${membership.status} to ${nextStatus}?`)) return;
+                        try {
+                          const { data } = await updatePlatformMembershipStatus(membership._id, nextStatus);
+                          setMemberships((current) => current.map((item) => item._id === membership._id ? data : item));
+                        } catch (e) {
+                          setError(e.response?.data?.message || 'Could not update membership');
+                        }
+                      }} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
+                      <td className="px-5 py-4"><button type="button" disabled={!membership.userId?._id} onClick={async () => { try { await updatePlatformAccountStatus(membership.userId._id, !membership.userId.suspended); setMemberships((current) => current.map((item) => item.userId?._id === membership.userId._id ? { ...item, userId: { ...item.userId, suspended: !membership.userId.suspended } } : item)); } catch (e) { setError(e.response?.data?.message || 'Could not update account'); } }} className={`rounded-full px-3 py-1 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${membership.userId?.suspended ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{membership.userId?.suspended ? 'Suspended' : 'Active'}</button></td>
                     </tr>
                   ))}</tbody>
                 </table></div>
@@ -259,6 +354,7 @@ export default function PlatformAdminPage() {
             </form>
           </div>
         )}
+        </div>
       </main>
     </div>
   );

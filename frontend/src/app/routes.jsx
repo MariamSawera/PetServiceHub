@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 
 import AuthPage from '../features/Auth/pages/AuthPage';
 import Home from '../features/Home/pages/Home';
@@ -25,11 +25,20 @@ import AdminRoute from '../components/routing/AdminRoute';
 import AdminDashboardPage from '../features/Admin/pages/AdminDashboardPage';
 import PlatformAdminPage from '../features/Admin/pages/PlatformAdminPage';
 import PlatformAdminRoute from '../components/routing/PlatformAdminRoute';
+import { useAuth } from '../features/Auth/context/useAuth';
+import { getRoleHomePath } from '../features/Auth/utils/roleNavigation';
+
+function HomeRoute() {
+	const { user, loading } = useAuth();
+	if (loading) return null;
+	const homePath = getRoleHomePath(user);
+	return homePath === '/' ? <Home /> : <Navigate to={homePath} replace />;
+}
 
 export default function AppRoutes() {
 	return (
 		<Routes>
-			<Route path="/" element={<Home />} />
+			<Route path="/" element={<HomeRoute />} />
 			<Route path="/login" element={<AuthPage />} />
 			<Route path="/signup" element={<AuthPage />} />
 			<Route path="/find-vets" element={<FindVetsPage />} />

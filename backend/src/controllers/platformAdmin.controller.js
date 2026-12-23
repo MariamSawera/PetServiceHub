@@ -167,6 +167,27 @@ export const updatePlatformUser = async (req, res) => {
       if (!tenant) return res.status(400).json({ message: "Target tenant not found" });
       user.tenantId = tenant._id;
     }
+
+    const requestedTenantRole = req.body.role === "admin" ? "tenant_admin" : req.body.role;
+    if (requestedTenantRole && requestedTenantRole !== "tenant_admin" && requestedTenantRole !== "platform_admin") {
+      const targetMembership = await TenantMembership.findOne({
+        userId: user._id,
+        tenantId: user.tenantId,
+        role: "tenant_admin",
+        status: "active",
+      });
+      if (targetMembership) {
+        const activeTenantAdminCount = await TenantMembership.countDocuments({
+          tenantId: user.tenantId,
+          role: "tenant_admin",
+          status: "active",
+        });
+        if (activeTenantAdminCount <= 1) {
+          return res.status(400).json({ message: "Cannot remove the last active tenant admin" });
+        }
+      }
+    }
+
     if (req.body.role) user.role = req.body.role === "tenant_admin" ? "tenant_admin" : req.body.role;
     if (typeof req.body.isVerified === "boolean") user.isVerified = req.body.isVerified;
     await user.save();
@@ -207,6 +228,13 @@ export const updatePlatformUser = async (req, res) => {
           { upsert: true }
         );
       }
+    }
+
+    if (typeof req.body.isVerified === "boolean") {
+      await TenantMembership.updateMany(
+        { userId: user._id },
+        { $set: { isVerified: req.body.isVerified } }
+      );
     }
 
     if (req.body.role === "platform_admin") {
@@ -261,6 +289,7 @@ export const deletePlatformTenant = async (req, res) => {
 
     await Promise.all([
       User.deleteMany({ tenantId: tenant._id }),
+      TenantMembership.deleteMany({ tenantId: tenant._id }),
       Profile.deleteMany({ tenantId: tenant._id }),
       Pet.deleteMany({ tenantId: tenant._id }),
       Clinic.deleteMany({ tenantId: tenant._id }),
@@ -392,7 +421,7 @@ export const listPlatformMemberships = async (req, res) => {
       .populate("userId", "name email suspended")
       .populate("tenantId", "name slug active")
       .sort({ createdAt: -1 });
-    return res.json(memberships);
+    return res.json(memberships.filter((membership) => membership.userId && membership.tenantId));
   } catch (error) {
     console.error("listPlatformMemberships error", error);
     return res.status(500).json({ message: "Could not load memberships" });

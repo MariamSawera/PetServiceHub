@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../../features/Auth/context/useAuth';
+import { getTenantRole } from '../../features/Auth/utils/roleNavigation';
 
 export default function AdminRoute() {
   const { user, loading } = useAuth();
@@ -9,7 +10,7 @@ export default function AdminRoute() {
   }
 
   if (!user) return <Navigate to="/login" replace />;
-  return user.tenantRole === 'tenant_admin' || user.role === 'tenant_admin'
+  return getTenantRole(user) === 'tenant_admin'
     ? <Outlet />
     : <Navigate to="/" replace />;
 }

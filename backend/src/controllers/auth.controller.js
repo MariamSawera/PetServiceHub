@@ -9,6 +9,7 @@ import passport from "../config/passport.js";
 import TenantMembership from "../models/TenantMembership.js";
 import PlatformRole from "../models/PlatformRole.js";
 import { createAuditLog } from "../services/audit.service.js";
+import { createGoogleOAuthState } from "../utils/googleOAuthState.js";
 
 const authUserResponse = async (user) => {
   const tenant = await Tenant.findById(user.tenantId).select("name slug subdomain customDomain branding active");
@@ -253,9 +254,20 @@ export const getMe = async (req, res) => {
   return res.json(await authUserResponse(req.user));
 };
 
-export const googleAuth = passport.authenticate("google", {
-  scope: ["profile", "email"],
-});
+export const googleAuth = (req, res, next) => {
+  const state = createGoogleOAuthState(req.tenantId, process.env.JWT_SECRET);
+  res.cookie("google_oauth_state", state, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 10 * 60 * 1000,
+    path: "/api/auth/google",
+  });
+  return passport.authenticate("google", {
+    scope: ["profile", "email"],
+    state,
+  })(req, res, next);
+};
 
 
 // export const googleCallback = (req, res, next) => {

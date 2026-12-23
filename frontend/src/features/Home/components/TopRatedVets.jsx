@@ -3,7 +3,7 @@ import { topRatedVets } from "../data/mockData";
 
 export default function TopRatedVets() {
   return (
-    <section className="flex h-full flex-col px-6 py-6 md:px-0">
+    <section className="flex h-full flex-col px-6 py-6 md:pl-0 md:pr-10">
       <div className="mb-5 flex items-center justify-between">
         <h2 className="text-xl font-bold text-slate-900">Top Rated Vets</h2>
         <a

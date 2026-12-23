@@ -22,8 +22,8 @@ export const getAdminOverview = async (req, res) => {
       reviews,
       posts,
     ] = await Promise.all([
-      TenantMembership.countDocuments({ tenantId: req.tenantId, status: "active" }),
-      TenantMembership.countDocuments({ tenantId: req.tenantId, role: "provider", status: "active" }),
+      TenantMembership.countDocuments({ tenantId: req.tenantId }),
+      TenantMembership.countDocuments({ tenantId: req.tenantId, role: "provider" }),
       Clinic.countDocuments(tenant),
       Pet.countDocuments(tenant),
       Appointment.countDocuments(tenant),
@@ -51,17 +51,24 @@ export const getAdminOverview = async (req, res) => {
 
 export const listAdminUsers = async (req, res) => {
   try {
-    const users = await User.find({ tenantId: req.tenantId })
-      .select("-password -verificationToken")
+    const memberships = await TenantMembership.find({ tenantId: req.tenantId })
+      .populate("userId", "name email role createdAt")
       .sort({ createdAt: -1 });
-    const memberships = await TenantMembership.find({ tenantId: req.tenantId }).lean();
-    const membershipsByUser = new Map(
-      memberships.map((membership) => [String(membership.userId), membership])
-    );
-    return res.json(users.map((user) => ({
-      ...user.toObject(),
-      membership: membershipsByUser.get(String(user._id)) || null,
-    })));
+    return res.json(memberships
+      .filter((membership) => membership.userId)
+      .map((membership) => ({
+        ...membership.userId.toObject(),
+        isVerified: membership.isVerified,
+        membership: {
+          _id: membership._id,
+          userId: membership.userId._id,
+          tenantId: membership.tenantId,
+          role: membership.role,
+          isVerified: membership.isVerified,
+          status: membership.status,
+          createdAt: membership.createdAt,
+        },
+      })));
   } catch (error) {
     console.error("listAdminUsers error", error);
     return res.status(500).json({ message: "Could not load users" });
@@ -77,58 +84,58 @@ export const updateAdminUser = async (req, res) => {
     if (membershipStatus && !["active", "suspended", "revoked"].includes(membershipStatus)) {
       return res.status(400).json({ message: "Invalid membership status" });
     }
-    if (String(req.params.userId) === String(req.user._id) && role && role !== "tenant_admin" && role !== "admin") {
-      return res.status(400).json({ message: "You cannot remove your own admin role" });
-    }
     if (String(req.params.userId) === String(req.user._id) && role) {
       return res.status(400).json({ message: "You cannot modify your own tenant membership role" });
     }
 
-    if ((role && role !== "tenant_admin" && role !== "admin") || membershipStatus === "suspended" || membershipStatus === "revoked") {
-      const targetMembership = await TenantMembership.findOne({
-        userId: req.params.userId,
+    const membership = await TenantMembership.findOne({
+      userId: req.params.userId,
+      tenantId: req.tenantId,
+    });
+    if (!membership) return res.status(404).json({ message: "Tenant member not found" });
+
+    const nextRole = role === "admin" ? "tenant_admin" : role;
+    const changesAdminRole = nextRole && nextRole !== "tenant_admin";
+    const suspendsAdmin = membershipStatus && membershipStatus !== "active";
+    if (
+      membership.role === "tenant_admin"
+      && membership.status === "active"
+      && (changesAdminRole || suspendsAdmin)
+    ) {
+      const activeTenantAdminCount = await TenantMembership.countDocuments({
         tenantId: req.tenantId,
         role: "tenant_admin",
+        status: "active",
       });
-      if (targetMembership) {
-        const activeTenantAdminCount = await TenantMembership.countDocuments({
-          tenantId: req.tenantId,
-          role: "tenant_admin",
-          status: "active",
-        });
-        if (activeTenantAdminCount <= 1) {
-          return res.status(400).json({ message: "Cannot remove the last active tenant admin" });
-        }
+      if (activeTenantAdminCount <= 1) {
+        return res.status(400).json({ message: "Cannot remove the last active tenant admin" });
       }
     }
 
-    const updates = {};
-    if (role) updates.role = role === "tenant_admin" ? "tenant_admin" : role;
-    if (typeof isVerified === "boolean") updates.isVerified = isVerified;
-
-    const user = await User.findOneAndUpdate(
-      { _id: req.params.userId, tenantId: req.tenantId },
-      { $set: updates },
-      { new: true, runValidators: true }
-    ).select("-password -verificationToken");
-
+    const user = await User.findById(req.params.userId).select("-password -verificationToken");
     if (!user) return res.status(404).json({ message: "User not found" });
-    if (role || typeof isVerified === "boolean" || membershipStatus) {
-      await TenantMembership.updateOne(
-        { userId: user._id, tenantId: req.tenantId },
-        {
-          $set: {
-            ...(role ? { role: role === "admin" ? "tenant_admin" : role } : {}),
-            isVerified: typeof isVerified === "boolean" ? isVerified : user.isVerified,
-            ...(membershipStatus ? { status: membershipStatus } : {}),
-          },
-        },
-        { upsert: true }
-      );
-    }
-    const membership = await TenantMembership.findOne({ userId: user._id, tenantId: req.tenantId }).lean();
-    await createAuditLog(req, { action: "tenant-user.updated", targetType: "user", targetId: user._id, tenantId: req.tenantId, details: updates });
-    return res.json({ ...user.toObject(), membership });
+    if (role) membership.role = nextRole;
+    if (typeof isVerified === "boolean") membership.isVerified = isVerified;
+    if (membershipStatus) membership.status = membershipStatus;
+    await membership.save();
+
+    const changes = {
+      ...(role ? { role: membership.role } : {}),
+      ...(typeof isVerified === "boolean" ? { isVerified } : {}),
+      ...(membershipStatus ? { membershipStatus } : {}),
+    };
+    await createAuditLog(req, {
+      action: "tenant-user.updated",
+      targetType: "user",
+      targetId: user._id,
+      tenantId: req.tenantId,
+      details: changes,
+    });
+    return res.json({
+      ...user.toObject(),
+      isVerified: membership.isVerified,
+      membership: membership.toObject(),
+    });
   } catch (error) {
     console.error("updateAdminUser error", error);
     return res.status(500).json({ message: "Could not update user" });

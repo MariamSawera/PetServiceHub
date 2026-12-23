@@ -4,6 +4,7 @@ import { TrustRow, PetImagePanel } from './AuthShared';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import { googleLoginUrl } from '../services/authApi';
+import { getRoleHomePath } from '../utils/roleNavigation';
 
 export default function LoginForm() {
   const navigate = useNavigate();
@@ -37,13 +38,7 @@ export default function LoginForm() {
     try {
       setIsSubmitting(true);
       const loggedInUser = await login(form.email, form.password);
-      navigate(loggedInUser.isPlatformAdmin || loggedInUser.role === 'platform_admin'
-        ? '/platform-admin'
-        : loggedInUser.tenantRole === 'tenant_admin' || loggedInUser.role === 'admin' || loggedInUser.role === 'tenant_admin'
-          ? '/admin'
-          : loggedInUser.tenantRole === 'provider' || loggedInUser.role === 'provider'
-            ? '/provider/dashboard'
-            : '/');
+      navigate(getRoleHomePath(loggedInUser), { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Please try again.');
     } finally {
@@ -125,7 +120,7 @@ export default function LoginForm() {
             type="button"
             className="flex cursor-pointer items-center justify-center gap-2.5 rounded-[10px] border-[1.5px] border-[var(--theme-border)] bg-[var(--theme-surface)] p-3 text-sm font-semibold text-[var(--theme-text-strong)] transition hover:bg-[var(--theme-surface-muted)]"
             onClick={() => {
-              window.location.href = googleLoginUrl;
+              window.location.href = googleLoginUrl();
             }}
           >
             <GoogleIcon /> Google

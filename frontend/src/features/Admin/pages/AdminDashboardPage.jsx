@@ -3,6 +3,7 @@ import {
   Building2,
   CalendarDays,
   LayoutDashboard,
+  LogOut,
   MessageSquareText,
   PawPrint,
   ClipboardList,
@@ -11,6 +12,7 @@ import {
   Trash2,
   UsersRound,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import {
   deleteAdminClinic,
   deleteAdminPost,
@@ -25,6 +27,7 @@ import {
   updateAdminUser,
   getTenantAuditLogs,
 } from '../services/adminApi';
+import { useAuth } from '../../Auth/context/useAuth';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -51,6 +54,8 @@ const StatusBadge = ({ value }) => {
 };
 
 export default function AdminDashboardPage() {
+  const navigate = useNavigate();
+  const { user: currentUser, logout } = useAuth();
   const [tab, setTab] = useState('overview');
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
@@ -59,6 +64,8 @@ export default function AdminDashboardPage() {
   const [reviews, setReviews] = useState([]);
   const [posts, setPosts] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [auditAction, setAuditAction] = useState('');
+  const [appliedAuditAction, setAppliedAuditAction] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -73,7 +80,7 @@ export default function AdminDashboardPage() {
         if (tab === 'appointments') setAppointments((await getAdminAppointments()).data);
         if (tab === 'reviews') setReviews((await getAdminReviews()).data);
         if (tab === 'posts') setPosts((await getAdminPosts()).data);
-        if (tab === 'audit') setAuditLogs((await getTenantAuditLogs()).data);
+        if (tab === 'audit') setAuditLogs((await getTenantAuditLogs(appliedAuditAction)).data);
       } catch (loadError) {
         setError(loadError.response?.data?.message || 'Could not load admin data');
       } finally {
@@ -81,7 +88,7 @@ export default function AdminDashboardPage() {
       }
     };
     load();
-  }, [tab]);
+  }, [tab, appliedAuditAction]);
 
   const removeWithConfirm = async (message, action, onSuccess) => {
     if (!window.confirm(message)) return;
@@ -91,6 +98,15 @@ export default function AdminDashboardPage() {
       setError('');
     } catch (removeError) {
       setError(removeError.response?.data?.message || 'Could not complete the action');
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (logoutError) {
+      setError(logoutError.response?.data?.message || 'Could not log out');
     }
   };
 
@@ -122,9 +138,14 @@ export default function AdminDashboardPage() {
 
       <main className="lg:ml-64">
         <header className="border-b border-slate-200 bg-white px-5 py-4 lg:px-8">
-          <div className="mx-auto max-w-7xl">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-600">Administration</p>
-            <h1 className="mt-1 text-2xl font-black text-slate-950">{TABS.find((item) => item.id === tab)?.label || 'Admin'}</h1>
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-600">Administration</p>
+              <h1 className="mt-1 text-2xl font-black text-slate-950">{TABS.find((item) => item.id === tab)?.label || 'Admin'}</h1>
+            </div>
+            <button type="button" onClick={handleLogout} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+              <LogOut size={16} /> Log out
+            </button>
           </div>
           <nav className="mt-4 flex gap-2 overflow-x-auto lg:hidden">
             {TABS.map((item) => (
@@ -178,10 +199,21 @@ export default function AdminDashboardPage() {
                     <tbody>{users.map((item) => (
                       <tr key={item._id} className="border-t border-slate-100">
                         <td className="px-5 py-4"><p className="font-bold text-slate-900">{item.name}</p><p className="text-xs text-slate-400">{item.email}</p></td>
-                        <td className="px-5 py-4"><select value={item.membership?.role === 'tenant_admin' ? 'admin' : (item.membership?.role || item.role)} onChange={async (event) => { try { const { data } = await updateAdminUser(item._id, { role: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update role'); } }} className="rounded-lg border border-slate-200 px-2 py-2 font-semibold"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option></select></td>
-                        <td className="px-5 py-4"><button type="button" onClick={async () => { try { const { data } = await updateAdminUser(item._id, { isVerified: !item.isVerified }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update verification'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.isVerified ? 'Verified' : 'Not verified'}</button></td>
-                        <td className="px-5 py-4"><select value={item.membership?.status || 'active'} onChange={async (event) => { try { const { data } = await updateAdminUser(item._id, { membershipStatus: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update membership'); } }} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
-                        <td className="px-5 py-4 text-slate-500">{dateLabel(item.createdAt)}</td>
+                        <td className="px-5 py-4"><select value={item.membership?.role === 'tenant_admin' ? 'admin' : (item.membership?.role || item.role)} disabled={item._id === currentUser?._id} onChange={async (event) => { try { const { data } = await updateAdminUser(item._id, { role: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update role'); } }} className="rounded-lg border border-slate-200 px-2 py-2 font-semibold disabled:cursor-not-allowed disabled:bg-slate-100"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option></select></td>
+                        <td className="px-5 py-4"><button type="button" onClick={async () => { try { const { data } = await updateAdminUser(item._id, { isVerified: !item.membership?.isVerified }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update verification'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.membership?.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.membership?.isVerified ? 'Verified' : 'Not verified'}</button></td>
+                        <td className="px-5 py-4"><select value={item.membership?.status || 'active'} onChange={async (event) => {
+                          const nextStatus = event.target.value;
+                          const currentStatus = item.membership?.status || 'active';
+                          if (nextStatus === currentStatus) return;
+                          if (!window.confirm(`Change ${item.name}'s membership from ${currentStatus} to ${nextStatus}?`)) return;
+                          try {
+                            const { data } = await updateAdminUser(item._id, { membershipStatus: nextStatus });
+                            setUsers((current) => current.map((user) => user._id === item._id ? data : user));
+                          } catch (e) {
+                            setError(e.response?.data?.message || 'Could not update membership');
+                          }
+                        }} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
+                        <td className="px-5 py-4 text-slate-500">{dateLabel(item.membership?.createdAt || item.createdAt)}</td>
                       </tr>
                     ))}</tbody>
                   </table></div>
@@ -233,6 +265,13 @@ export default function AdminDashboardPage() {
               )}
               {tab === 'audit' && (
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                  <form onSubmit={(event) => { event.preventDefault(); setAppliedAuditAction(auditAction.trim()); }} className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+                    <label className="min-w-52 flex-1 text-xs font-bold text-slate-600">Action
+                      <input value={auditAction} onChange={(event) => setAuditAction(event.target.value)} className="mt-1.5 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700" placeholder="Search by action, e.g. user.created" />
+                    </label>
+                    <button type="submit" className="rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-bold text-white">Filter</button>
+                    <button type="button" onClick={() => { setAuditAction(''); setAppliedAuditAction(''); }} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600">Clear</button>
+                  </form>
                   <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm">
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">Time</th><th className="px-5 py-3">Actor</th><th className="px-5 py-3">Action</th><th className="px-5 py-3">Target</th><th className="px-5 py-3">Details</th></tr></thead>
                     <tbody>{auditLogs.map((log) => (

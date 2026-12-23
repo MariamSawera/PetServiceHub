@@ -1,5 +1,6 @@
 import Tenant from "../models/Tenant.js";
 import jwt from "jsonwebtoken";
+import { getGoogleOAuthTenantId } from "../utils/googleOAuthState.js";
 
 const DEFAULT_TENANT_SLUG = process.env.DEFAULT_TENANT_SLUG || "default";
 
@@ -33,8 +34,23 @@ export const resolveTenant = async (req, res, next) => {
     const headerSlug = req.get("x-tenant-slug");
     req.tenantExplicit = Boolean(headerSlug);
     let tenant;
+    const requestPath = req.originalUrl.split("?")[0];
 
-    if (headerSlug) {
+    if (requestPath === "/api/auth/google" && req.query.tenant) {
+      const tenantSlug = String(req.query.tenant).toLowerCase();
+      tenant = await Tenant.findOne({ slug: tenantSlug, active: true, deletedAt: null });
+    } else if (requestPath === "/api/auth/google/callback") {
+      const tenantId = getGoogleOAuthTenantId(
+        req.query.state,
+        req.cookies?.google_oauth_state,
+        process.env.JWT_SECRET
+      );
+      if (!tenantId) {
+        return res.status(400).json({ message: "Invalid or expired Google login state" });
+      }
+      tenant = await Tenant.findOne({ _id: tenantId, active: true, deletedAt: null });
+      res.clearCookie("google_oauth_state", { path: "/api/auth/google" });
+    } else if (headerSlug) {
       tenant = await Tenant.findOne({ slug: headerSlug.toLowerCase(), active: true, deletedAt: null });
     } else {
       const token = req.cookies?.jwt || req.headers.authorization?.replace(/^Bearer\s+/i, "");
