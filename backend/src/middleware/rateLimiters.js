@@ -24,3 +24,14 @@ export const authRateLimiter = rateLimit({
     message: "Too many authentication attempts. Please try again in a few minutes.",
   },
 });
+
+export const contactSubmissionRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    statusCode: 429,
+    message: "Too many contact submissions. Please try again later.",
+  },
+});

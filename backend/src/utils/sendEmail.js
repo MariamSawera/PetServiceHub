@@ -46,4 +46,28 @@ const sendVerificationEmail = async (email, token) => {
   });
 };
 
+const escapeHtml = (value = "") => value.replace(/[&<>"']/g, (character) => ({
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  "\"": "&quot;",
+  "'": "&#39;",
+}[character]));
+
+export const sendContactReplyEmail = async ({ email, name, subject, reply, senderName }) => {
+  const safeSubjectText = subject.replace(/[\r\n]+/g, " ").trim();
+  const safeName = escapeHtml(name);
+  const safeSubject = escapeHtml(safeSubjectText);
+  const safeReply = escapeHtml(reply).replace(/\r?\n/g, "<br>");
+  const safeSenderName = escapeHtml(senderName);
+
+  return transporter.sendMail({
+    from: process.env.EMAIL_USER,
+    to: email,
+    subject: `Re: ${safeSubjectText}`,
+    text: `Hello ${name},\n\n${reply}\n\n${senderName}\nPetServiceHub Support`,
+    html: `<p>Hello ${safeName},</p><p>${safeReply}</p><p>${safeSenderName}<br>PetServiceHub Support</p><hr><p>Regarding: ${safeSubject}</p>`,
+  });
+};
+
 export default sendVerificationEmail;

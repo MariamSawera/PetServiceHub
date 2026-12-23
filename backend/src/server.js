@@ -22,6 +22,8 @@ import { migrateLegacyRecords } from "./services/tenantMigration.service.js";
 import tenantRoutes from "./routes/tenant.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import platformAdminRoutes from "./routes/platformAdmin.routes.js";
+import contactRoutes from "./routes/contact.routes.js";
+import providerRoutes from "./routes/provider.routes.js";
 import Tenant from "./models/Tenant.js";
 
 
@@ -61,6 +63,8 @@ app.use("/api/reviews", reviewRoutes);
 app.use("/api/reminders", reminderRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/community", communityRoutes);
+app.use("/api/contact", contactRoutes);
+app.use("/api/provider", providerRoutes);
 app.use("/api/tenants", tenantRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/platform-admin", platformAdminRoutes);

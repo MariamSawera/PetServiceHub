@@ -8,7 +8,8 @@ export default function App() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname === '/admin'
     || pathname.startsWith('/admin/')
-    || pathname === '/platform-admin';
+    || pathname === '/platform-admin'
+    || pathname.startsWith('/platform-admin/');
 
   return (
     <>

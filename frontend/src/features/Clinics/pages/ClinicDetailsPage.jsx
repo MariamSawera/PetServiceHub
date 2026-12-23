@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, LocateFixed, MapPin, Phone, Star, Stethoscope } from 'lucide-react';
+import { ArrowLeft, LocateFixed, MapPin, MessageCircle, Phone, Star, Stethoscope } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -110,6 +110,7 @@ export default function ClinicDetailsPage() {
               {(directions.status === 'route-error' || directions.status === 'error') && <span className="text-sm text-red-600">Could not build a route to this clinic.</span>}
               {directions.status === 'unsupported' && <span className="text-sm text-slate-500">Location is not supported by this browser.</span>}
               <Link to={`/appointments/new/${clinic._id}`} className="inline-flex items-center justify-center rounded-xl border border-teal-700 px-5 py-3 text-sm font-bold text-teal-800 transition hover:bg-teal-50">Book appointment</Link>
+              <Link to={`/contact?scope=tenant&clinicId=${clinic._id}`} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><MessageCircle size={17} />Contact clinic</Link>
             </div>
             {directions.location && <DirectionsMap clinic={clinic} userLocation={directions.location} route={directions.route} />}
           </div>

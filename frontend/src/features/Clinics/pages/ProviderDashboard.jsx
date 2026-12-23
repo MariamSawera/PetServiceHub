@@ -1,5 +1,5 @@
 import { createElement, useEffect, useState } from 'react';
-import { ArrowRight, Building2, CalendarDays, CheckCircle2, ClipboardPlus, Clock3, UsersRound } from 'lucide-react';
+import { ArrowRight, Building2, CalendarDays, CheckCircle2, ClipboardPlus, Clock3, Inbox, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../Auth/context/useAuth';
 import { getProviderAppointments } from '../../Appointments/services/appointmentApi';
@@ -49,6 +49,7 @@ export default function ProviderDashboard() {
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to="/provider/appointments" className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-teal-700"><CalendarDays size={18} /> View appointments <ArrowRight size={17} /></Link>
               <Link to="/provider/clinics" className="inline-flex items-center gap-2 rounded-xl border-2 border-teal-500 bg-white/60 px-5 py-3 text-sm font-bold text-teal-700 hover:bg-teal-50"><Building2 size={18} /> Manage clinic profile <ArrowRight size={17} /></Link>
+              <Link to="/provider/messages" className="inline-flex items-center gap-2 rounded-xl border-2 border-slate-200 bg-white/80 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Inbox size={18} /> Clinic messages <ArrowRight size={17} /></Link>
             </div>
           </div>
           {nextAppointment && <div className="absolute right-8 top-8 z-20 hidden w-72 rounded-2xl border border-white/80 bg-white/90 p-4 shadow-lg shadow-teal-900/10 backdrop-blur lg:block"><div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-600"><CalendarDays size={22} /></span><div className="min-w-0"><p className="text-sm font-bold text-teal-600">Next appointment</p><p className="mt-1 truncate text-base font-black text-slate-800">{nextAppointment.pet?.name || 'Patient visit'}{nextAppointment.pet?.species ? ` (${nextAppointment.pet.species})` : ''}</p><p className="mt-1 text-xs font-semibold text-slate-500">{formatAppointmentDate(nextAppointment)} · {nextAppointment.service}</p></div><ArrowRight size={18} className="mt-1 shrink-0 text-teal-500" /></div></div>}

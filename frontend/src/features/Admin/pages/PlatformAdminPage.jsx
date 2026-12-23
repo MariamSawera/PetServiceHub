@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Building2, CalendarDays, ClipboardList, Globe2, LogOut, MessageSquareText, PawPrint, Plus, ShieldCheck, Star, Stethoscope, Trash2, UsersRound } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Building2, CalendarDays, ClipboardList, Globe2, Inbox, LogOut, MessageSquareText, PawPrint, Plus, ShieldCheck, Star, Stethoscope, Trash2, UsersRound } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/context/useAuth';
 import {
   createPlatformTenant,
@@ -19,6 +19,7 @@ import {
   updatePlatformAccountStatus,
   updatePlatformMembershipStatus,
 } from '../services/platformAdminApi';
+import ContactInbox from '../components/ContactInbox';
 
 const PLATFORM_TABS = [
   { id: 'tenants', label: 'Tenants', icon: Building2 },
@@ -27,10 +28,13 @@ const PLATFORM_TABS = [
   { id: 'posts', label: 'Community', icon: MessageSquareText },
   { id: 'audit', label: 'Audit logs', icon: ClipboardList },
   { id: 'memberships', label: 'Memberships', icon: ShieldCheck },
+  { id: 'messages', label: 'Contact Messages', icon: Inbox },
 ];
 
 export default function PlatformAdminPage() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isInboxRoute = pathname.replace(/\/$/, '') === '/platform-admin/messages';
   const { logout } = useAuth();
   const [tab, setTab] = useState('tenants');
   const [overview, setOverview] = useState(null);
@@ -149,6 +153,11 @@ export default function PlatformAdminPage() {
     }
   };
 
+  const openTab = (nextTab) => {
+    if (isInboxRoute) navigate('/platform-admin', { replace: true });
+    setTab(nextTab);
+  };
+
   const stats = overview?.stats || {};
   return (
     <div className="min-h-screen bg-slate-50">
@@ -159,7 +168,7 @@ export default function PlatformAdminPage() {
         </div>
         <nav className="space-y-1">
           {PLATFORM_TABS.map((item) => (
-            <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold transition ${tab === item.id ? 'bg-violet-50 text-violet-700' : 'text-slate-600 hover:bg-slate-50'}`}>
+            <button key={item.id} type="button" onClick={() => item.id === 'messages' ? navigate('/platform-admin/messages') : openTab(item.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold transition ${(isInboxRoute ? item.id === 'messages' : tab === item.id) ? 'bg-violet-50 text-violet-700' : 'text-slate-600 hover:bg-slate-50'}`}>
               <item.icon size={18} />{item.label}
             </button>
           ))}
@@ -169,7 +178,7 @@ export default function PlatformAdminPage() {
       <main className="lg:ml-64">
         <header className="border-b border-slate-200 bg-white px-5 py-4 lg:px-8">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-600">Platform control</p><h1 className="mt-1 text-2xl font-black text-slate-950">{PLATFORM_TABS.find((item) => item.id === tab)?.label || 'Platform Administration'}</h1></div>
+            <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-600">Platform control</p><h1 className="mt-1 text-2xl font-black text-slate-950">{PLATFORM_TABS.find((item) => item.id === (isInboxRoute ? 'messages' : tab))?.label || 'Platform Administration'}</h1></div>
             <div className="flex items-center gap-2">
               <a href="/admin" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:border-teal-200">Open tenant admin</a>
               <button type="button" onClick={handleLogout} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
@@ -179,7 +188,7 @@ export default function PlatformAdminPage() {
           </div>
           <nav className="mt-4 flex gap-2 overflow-x-auto lg:hidden">
             {PLATFORM_TABS.map((item) => (
-              <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-bold ${tab === item.id ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+              <button key={item.id} type="button" onClick={() => item.id === 'messages' ? navigate('/platform-admin/messages') : openTab(item.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-bold ${(isInboxRoute ? item.id === 'messages' : tab === item.id) ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                 <item.icon size={14} />{item.label}
               </button>
             ))}
@@ -188,7 +197,9 @@ export default function PlatformAdminPage() {
 
         <div className="mx-auto max-w-7xl p-5 lg:p-8">
         {error && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</div>}
-        {loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500">Loading...</div> : (
+        {loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500">Loading...</div> : isInboxRoute ? (
+          <ContactInbox scope="platform" tenants={tenants} />
+        ) : (
           <>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[

@@ -7,12 +7,13 @@ import {
   MessageSquareText,
   PawPrint,
   ClipboardList,
+  Inbox,
   ShieldCheck,
   Star,
   Trash2,
   UsersRound,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   deleteAdminClinic,
   deleteAdminPost,
@@ -28,6 +29,7 @@ import {
   getTenantAuditLogs,
 } from '../services/adminApi';
 import { useAuth } from '../../Auth/context/useAuth';
+import ContactInbox from '../components/ContactInbox';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -37,6 +39,7 @@ const TABS = [
   { id: 'reviews', label: 'Reviews', icon: Star },
   { id: 'posts', label: 'Community', icon: MessageSquareText },
   { id: 'audit', label: 'Audit logs', icon: ClipboardList },
+  { id: 'messages', label: 'Contact Messages', icon: Inbox },
 ];
 
 const dateLabel = (value) => value
@@ -55,6 +58,8 @@ const StatusBadge = ({ value }) => {
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isInboxRoute = pathname.replace(/\/$/, '') === '/admin/messages';
   const { user: currentUser, logout } = useAuth();
   const [tab, setTab] = useState('overview');
   const [overview, setOverview] = useState(null);
@@ -70,6 +75,10 @@ export default function AdminDashboardPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (isInboxRoute) {
+      setLoading(false);
+      return undefined;
+    }
     const load = async () => {
       setLoading(true);
       setError('');
@@ -88,7 +97,12 @@ export default function AdminDashboardPage() {
       }
     };
     load();
-  }, [tab, appliedAuditAction]);
+  }, [tab, appliedAuditAction, isInboxRoute]);
+
+  const openTab = (nextTab) => {
+    if (isInboxRoute) navigate('/admin', { replace: true });
+    setTab(nextTab);
+  };
 
   const removeWithConfirm = async (message, action, onSuccess) => {
     if (!window.confirm(message)) return;
@@ -129,7 +143,7 @@ export default function AdminDashboardPage() {
         </div>
         <nav className="space-y-1">
           {TABS.map((item) => (
-            <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold transition ${tab === item.id ? 'bg-teal-50 text-teal-700' : 'text-slate-600 hover:bg-slate-50'}`}>
+            <button key={item.id} type="button" onClick={() => item.id === 'messages' ? navigate('/admin/messages') : openTab(item.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold transition ${(isInboxRoute ? item.id === 'messages' : tab === item.id) ? 'bg-teal-50 text-teal-700' : 'text-slate-600 hover:bg-slate-50'}`}>
               <item.icon size={18} />{item.label}
             </button>
           ))}
@@ -141,7 +155,7 @@ export default function AdminDashboardPage() {
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-600">Administration</p>
-              <h1 className="mt-1 text-2xl font-black text-slate-950">{TABS.find((item) => item.id === tab)?.label || 'Admin'}</h1>
+              <h1 className="mt-1 text-2xl font-black text-slate-950">{TABS.find((item) => item.id === (isInboxRoute ? 'messages' : tab))?.label || 'Admin'}</h1>
             </div>
             <button type="button" onClick={handleLogout} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
               <LogOut size={16} /> Log out
@@ -149,7 +163,7 @@ export default function AdminDashboardPage() {
           </div>
           <nav className="mt-4 flex gap-2 overflow-x-auto lg:hidden">
             {TABS.map((item) => (
-              <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-bold ${tab === item.id ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+              <button key={item.id} type="button" onClick={() => item.id === 'messages' ? navigate('/admin/messages') : openTab(item.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-bold ${(isInboxRoute ? item.id === 'messages' : tab === item.id) ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                 <item.icon size={14} />{item.label}
               </button>
             ))}
@@ -160,6 +174,8 @@ export default function AdminDashboardPage() {
           {error && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</div>}
           {loading ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading...</div>
+          ) : isInboxRoute ? (
+            <ContactInbox scope="tenant" />
           ) : (
             <>
               {tab === 'overview' && (

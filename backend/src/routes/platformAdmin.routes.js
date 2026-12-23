@@ -2,6 +2,19 @@ import express from "express";
 import protectRoute from "../middleware/protectRoute.js";
 import { requirePlatformAdmin } from "../middleware/requirePlatformAdmin.js";
 import {
+  contactMessageIdValidator,
+  contactMessageListValidator,
+  contactMessageReplyValidator,
+  contactMessageStatusValidator,
+} from "../middleware/contactValidators.js";
+import {
+  deleteContactMessage,
+  getContactMessage,
+  listContactMessages,
+  replyToContactMessage,
+  updateContactMessageStatus,
+} from "../controllers/contact.controller.js";
+import {
   createPlatformTenant,
   deletePlatformClinic,
   deletePlatformPost,
@@ -38,5 +51,10 @@ router.delete("/clinics/:clinicId", deletePlatformClinic);
 router.get("/posts", listPlatformPosts);
 router.delete("/posts/:postId", deletePlatformPost);
 router.get("/audit-logs", listPlatformAuditLogs);
+router.get("/messages", contactMessageListValidator, listContactMessages);
+router.get("/messages/:messageId", contactMessageIdValidator, getContactMessage);
+router.patch("/messages/:messageId/status", contactMessageStatusValidator, updateContactMessageStatus);
+router.post("/messages/:messageId/reply", contactMessageReplyValidator, replyToContactMessage);
+router.delete("/messages/:messageId", contactMessageIdValidator, deleteContactMessage);
 
 export default router;
