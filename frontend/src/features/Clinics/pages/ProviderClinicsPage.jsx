@@ -96,6 +96,7 @@ import { Building2, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import ClinicLocationPicker from '../components/ClinicLocationPicker';
 import { createClinic, deleteClinic, getOwnedClinics, updateClinic } from '../services/clinicApi';
 import { uploadImage } from '../../../lib/uploadApi';
+import { useConfirmation } from '../../../app/providers/useConfirmation';
 
 const EMPTY_FORM = {
   name: '',
@@ -124,6 +125,7 @@ const toPayload = (form) => ({
 });
 
 export default function ProviderClinicsPage() {
+  const confirm = useConfirmation();
   const [clinics, setClinics] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
@@ -220,17 +222,22 @@ export default function ProviderClinicsPage() {
   };
 
   const handleDelete = async (clinicId) => {
-    if (!window.confirm('Delete this clinic?')) return;
-
-    try {
-      await deleteClinic(clinicId);
-
-      setClinics((current) =>
-        current.filter((clinic) => clinic._id !== clinicId)
-      );
-    } catch {
-      setMessage('Could not delete clinic.');
-    }
+    await confirm({
+      title: 'Delete this clinic?',
+      description: 'This will remove the clinic from your clinic list.',
+      variant: 'danger',
+      confirmText: 'Delete clinic',
+      onConfirm: async () => {
+        try {
+          await deleteClinic(clinicId);
+          setClinics((current) =>
+            current.filter((clinic) => clinic._id !== clinicId)
+          );
+        } catch {
+          setMessage('Could not delete clinic.');
+        }
+      },
+    });
   };
 
   const handleChange = (field) => (event) =>

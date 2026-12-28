@@ -5,6 +5,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import { googleLoginUrl } from '../services/authApi';
 import { getRoleHomePath } from '../utils/roleNavigation';
+import Button from '../../../components/ui/Button';
+import Checkbox from '../../../components/ui/Checkbox';
+import Input from '../../../components/ui/Input';
 
 export default function LoginForm() {
   const navigate = useNavigate();
@@ -65,13 +68,14 @@ export default function LoginForm() {
             <label className="mb-1.5 block text-[13.5px] font-semibold text-[var(--theme-text-strong)]" htmlFor="loginEmail">Email Address</label>
             <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3.5 [&>svg]:text-[var(--theme-text-soft)]">
               <Mail size={18} />
-              <input
+              <Input
                 id="loginEmail"
                 type="email"
                 placeholder="Enter your email"
                 value={form.email}
                 onChange={handleChange('email')}
-                required className="box-border w-full rounded-[10px] border-[1.5px] border-[var(--theme-border)] bg-[var(--theme-surface)] px-[42px] py-3 text-[14.5px] text-[var(--theme-text)] outline-none transition focus:border-[var(--theme-primary)] focus:ring-[3px] focus:ring-[var(--theme-primary)]/15"
+                required
+                variant="auth"
               />
             </div>
           </div>
@@ -80,13 +84,14 @@ export default function LoginForm() {
             <label className="mb-1.5 block text-[13.5px] font-semibold text-[var(--theme-text-strong)]" htmlFor="loginPassword">Password</label>
             <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3.5 [&>svg]:text-[var(--theme-text-soft)]">
               <Lock size={18} />
-              <input
+              <Input
                 id="loginPassword"
                 type={showPassword ? 'text' : 'password'}
                 placeholder="Enter your password"
                 value={form.password}
                 onChange={handleChange('password')}
-                required className="box-border w-full rounded-[10px] border-[1.5px] border-[var(--theme-border)] bg-[var(--theme-surface)] pl-[42px] pr-14 py-3 text-[14.5px] text-[var(--theme-text)] outline-none transition focus:border-[var(--theme-primary)] focus:ring-[3px] focus:ring-[var(--theme-primary)]/15"
+                required
+                variant="authPassword"
               />
               <button
                 type="button"
@@ -101,33 +106,32 @@ export default function LoginForm() {
 
           <div className="mb-6 flex items-center justify-between text-[13.5px]">
             <label className="flex items-center gap-2 text-[var(--theme-text-muted)]">
-              <input className="mt-0.5 h-[17px] w-[17px] shrink-0 cursor-pointer appearance-none rounded border border-[var(--theme-border)] bg-[var(--theme-surface)] checked:border-[var(--theme-primary)] checked:bg-[var(--theme-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-primary)]/20" type="checkbox" checked={form.remember} onChange={handleChange('remember')} />
+              <Checkbox variant="auth" className="mt-0.5" checked={form.remember} onChange={handleChange('remember')} />
               Remember me
             </label>
             <Link className="font-semibold text-[var(--theme-primary)] hover:underline" to="/forgot-password">Forgot password?</Link>
           </div>
 
-          <button type="submit" className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border-0 bg-[var(--theme-primary)] p-3.5 text-[15.5px] font-bold text-white transition hover:bg-[var(--theme-primary-hover)] active:scale-[0.99]" disabled={isSubmitting}>
+          <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Logging in...' : 'Log In'}
             <PawPrint size={16} fill="currentColor" strokeWidth={0} />
-          </button>
+          </Button>
         </form>
 
         <div className="my-[22px] flex items-center gap-3 text-[13px] text-[var(--theme-text-soft)] before:h-px before:flex-1 before:bg-[var(--theme-border)] after:h-px after:flex-1 after:bg-[var(--theme-border)]">or continue with</div>
 
         <div className="grid grid-cols-2 gap-3.5">
-          <button
-            type="button"
-            className="flex cursor-pointer items-center justify-center gap-2.5 rounded-[10px] border-[1.5px] border-[var(--theme-border)] bg-[var(--theme-surface)] p-3 text-sm font-semibold text-[var(--theme-text-strong)] transition hover:bg-[var(--theme-surface-muted)]"
+          <Button
+            variant="social"
             onClick={() => {
               window.location.href = googleLoginUrl();
             }}
           >
             <GoogleIcon /> Google
-          </button>
-          <button type="button" className="flex cursor-pointer items-center justify-center gap-2.5 rounded-[10px] border-[1.5px] border-[var(--theme-border)] bg-[var(--theme-surface)] p-3 text-sm font-semibold text-[var(--theme-text-strong)] transition hover:bg-[var(--theme-surface-muted)]" onClick={() => console.log('facebook login')}>
+          </Button>
+          <Button variant="social" onClick={() => console.log('facebook login')}>
             <FacebookIcon /> Facebook
-          </button>
+          </Button>
         </div>
 
         <TrustRow />

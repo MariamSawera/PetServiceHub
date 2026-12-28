@@ -12,6 +12,7 @@ import AuditLog from "../models/AuditLog.js";
 import TenantMembership from "../models/TenantMembership.js";
 import PlatformRole from "../models/PlatformRole.js";
 import { createAuditLog } from "../services/audit.service.js";
+import { buildTenantCreationPayload, validateTenantCreationInput } from "../utils/tenantCreation.js";
 
 export const getPlatformOverview = async (req, res) => {
   try {
@@ -49,29 +50,13 @@ export const listPlatformTenants = async (req, res) => {
 };
 
 export const createPlatformTenant = async (req, res) => {
-  const { name, slug, subdomain, customDomain, branding } = req.body;
-  if (!name?.trim() || !slug?.trim() || !/^[a-z0-9-]+$/.test(slug.trim())) {
-    return res.status(400).json({ message: "A name and lowercase slug are required" });
-  }
-  if (subdomain && !/^[a-z0-9-]+$/.test(subdomain)) {
-    return res.status(400).json({ message: "Subdomain may contain only lowercase letters, numbers, and hyphens" });
-  }
-  if (customDomain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(customDomain.toLowerCase()) ) {
-    return res.status(400).json({ message: "Custom domain is invalid" });
-  }
+  const validationMessage = validateTenantCreationInput(req.body);
+  if (validationMessage) return res.status(400).json({ message: validationMessage });
+
   try {
     const tenant = await Tenant.create({
-      name: name.trim(),
-      slug: slug.toLowerCase().trim(),
-      subdomain: subdomain?.toLowerCase().trim() || undefined,
-      customDomain: customDomain?.toLowerCase().trim() || undefined,
+      ...buildTenantCreationPayload(req.body),
       active: true,
-      branding: {
-        logoUrl: branding?.logoUrl?.trim() || "",
-        primaryColor: branding?.primaryColor?.trim() || "#0d9488",
-        secondaryColor: branding?.secondaryColor?.trim() || "#7c3aed",
-        supportEmail: branding?.supportEmail?.trim() || "",
-      },
     });
     await createAuditLog(req, { action: "tenant.created", targetType: "tenant", targetId: tenant._id, tenantId: tenant._id, details: { name: tenant.name, slug: tenant.slug } });
     return res.status(201).json(tenant);

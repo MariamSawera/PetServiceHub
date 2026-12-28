@@ -20,6 +20,8 @@ import {
   replyToContactMessage,
   updateContactMessageStatus,
 } from '../services/contactMessageApi';
+import Badge from '../../../components/ui/Badge';
+import { useConfirmation } from '../../../app/providers/useConfirmation';
 
 const CATEGORIES = [
   ['general', 'General'],
@@ -44,15 +46,16 @@ const formatDate = (value) => value
 const categoryLabel = (category) => CATEGORIES.find(([value]) => value === category)?.[1] || category;
 
 const statusClass = {
-  new: 'bg-sky-50 text-sky-700',
-  read: 'bg-slate-100 text-slate-600',
-  replied: 'bg-emerald-50 text-emerald-700',
-  closed: 'bg-rose-50 text-rose-700',
+  new: 'sky',
+  read: 'slate',
+  replied: 'emerald',
+  closed: 'rose',
 };
 
 const emptyStats = { total: 0, new: 0, replied: 0, closed: 0 };
 
 export default function ContactInbox({ scope, tenants = [] }) {
+  const confirm = useConfirmation();
   const [messages, setMessages] = useState([]);
   const [stats, setStats] = useState(emptyStats);
   const [total, setTotal] = useState(0);
@@ -165,19 +168,27 @@ export default function ContactInbox({ scope, tenants = [] }) {
   };
 
   const removeMessage = async () => {
-    if (!selectedMessage || !window.confirm('Delete this contact message and its reply history? This cannot be undone.')) return;
-    setActionLoading(true);
-    setError('');
-    try {
-      await deleteContactMessage(scope, selectedMessage._id);
-      setSelectedMessage(null);
-      setNotice('Message deleted.');
-      await loadMessages();
-    } catch (actionError) {
-      setError(actionError.response?.data?.message || 'Could not delete message');
-    } finally {
-      setActionLoading(false);
-    }
+    if (!selectedMessage) return;
+    await confirm({
+      title: 'Delete this contact message?',
+      description: 'Delete this message and its reply history? This cannot be undone.',
+      variant: 'danger',
+      confirmText: 'Delete message',
+      onConfirm: async () => {
+        setActionLoading(true);
+        setError('');
+        try {
+          await deleteContactMessage(scope, selectedMessage._id);
+          setSelectedMessage(null);
+          setNotice('Message deleted.');
+          await loadMessages();
+        } catch (actionError) {
+          setError(actionError.response?.data?.message || 'Could not delete message');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
 
   const tenantLabel = (message) => message.tenantId?.name || 'Platform';
@@ -269,7 +280,7 @@ export default function ContactInbox({ scope, tenants = [] }) {
                   </td>
                   <td className="px-5 py-4 text-slate-600">{categoryLabel(message.category)}</td>
                   <td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDate(message.createdAt)}</td>
-                  <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${statusClass[message.status] || 'bg-slate-100 text-slate-600'}`}>{message.status}</span></td>
+                  <td className="px-5 py-4"><Badge variant={statusClass[message.status] || 'slate'} className="capitalize">{message.status}</Badge></td>
                 </tr>
               )) : (
                 <tr><td colSpan={scope === 'platform' ? 6 : 5} className="px-5 py-14 text-center">
@@ -297,7 +308,7 @@ export default function ContactInbox({ scope, tenants = [] }) {
             <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-7">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${statusClass[selectedMessage.status] || 'bg-slate-100 text-slate-600'}`}>{selectedMessage.status}</span>
+                  <Badge variant={statusClass[selectedMessage.status] || 'slate'} className="capitalize">{selectedMessage.status}</Badge>
                   <span className="text-xs font-semibold text-slate-500">{categoryLabel(selectedMessage.category)}</span>
                   {scope === 'platform' && <span className="text-xs font-semibold text-slate-500">· {tenantLabel(selectedMessage)}</span>}
                 </div>

@@ -4,6 +4,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { getClinic } from '../../Clinics/services/clinicApi';
 import { getPets } from '../../Pets/services/petApi';
 import { createAppointment } from '../services/appointmentApi';
+import Input from '../../../components/ui/Input';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
+import Select from '../../../components/ui/Select';
+import Textarea from '../../../components/ui/Textarea';
 
 export default function BookingPage() {
   const { clinicId } = useParams();
@@ -43,7 +47,7 @@ export default function BookingPage() {
     }
   };
 
-  if (state === 'loading') return <main className="min-h-[70vh] px-6 py-16 text-center text-sm text-slate-500">Loading booking details...</main>;
+  if (state === 'loading') return <main className="min-h-[70vh] px-6 py-16 text-center"><LoadingSkeleton className="mx-auto w-44" label="Loading booking details" /></main>;
   if (state === 'error' || !clinic) return <main className="min-h-[70vh] px-6 py-16 text-center text-sm font-semibold text-red-700">Could not load this clinic.</main>;
 
   const serviceOptions = clinic.services?.length ? clinic.services : clinic.specialties || [];
@@ -55,11 +59,11 @@ export default function BookingPage() {
         <p className="mt-2 text-slate-500">Choose a pet, service, and time that works for you.</p>
         <form onSubmit={handleSubmit} className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
           <div className="grid gap-5 md:grid-cols-2">
-            <label className="text-sm font-bold text-slate-700">Select pet<select required value={form.pet} onChange={handleChange('pet')} className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-3 font-normal outline-none focus:border-teal-500"><option value="">Choose your pet</option>{pets.map((pet) => <option key={pet._id} value={pet._id}>{pet.name} ({pet.species})</option>)}</select></label>
-            <label className="text-sm font-bold text-slate-700">Select service<select required value={form.service} onChange={handleChange('service')} className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-3 font-normal outline-none focus:border-teal-500"><option value="">Choose a service</option>{serviceOptions.map((service) => <option key={service} value={service}>{service}</option>)}</select></label>
-            <label className="text-sm font-bold text-slate-700"><span className="flex items-center gap-2"><CalendarDays size={16} className="text-teal-700" />Select date</span><input required type="date" min={new Date().toISOString().split('T')[0]} value={form.date} onChange={handleChange('date')} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-3 font-normal outline-none focus:border-teal-500" /></label>
-            <label className="text-sm font-bold text-slate-700"><span className="flex items-center gap-2"><Clock size={16} className="text-teal-700" />Select time</span><input required type="time" value={form.time} onChange={handleChange('time')} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-3 font-normal outline-none focus:border-teal-500" /></label>
-            <label className="text-sm font-bold text-slate-700 md:col-span-2"><span className="flex items-center gap-2"><PawPrint size={16} className="text-teal-700" />Notes for the clinic</span><textarea value={form.notes} onChange={handleChange('notes')} rows="3" placeholder="Anything the vet should know?" className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-3 font-normal outline-none focus:border-teal-500" /></label>
+            <label className="text-sm font-bold text-slate-700">Select pet<Select variant="booking" required value={form.pet} onChange={handleChange('pet')}><option value="">Choose your pet</option>{pets.map((pet) => <option key={pet._id} value={pet._id}>{pet.name} ({pet.species})</option>)}</Select></label>
+            <label className="text-sm font-bold text-slate-700">Select service<Select variant="booking" required value={form.service} onChange={handleChange('service')}><option value="">Choose a service</option>{serviceOptions.map((service) => <option key={service} value={service}>{service}</option>)}</Select></label>
+            <label className="text-sm font-bold text-slate-700"><span className="flex items-center gap-2"><CalendarDays size={16} className="text-teal-700" />Select date</span><Input variant="booking" required type="date" min={new Date().toISOString().split('T')[0]} value={form.date} onChange={handleChange('date')} /></label>
+            <label className="text-sm font-bold text-slate-700"><span className="flex items-center gap-2"><Clock size={16} className="text-teal-700" />Select time</span><Input variant="booking" required type="time" value={form.time} onChange={handleChange('time')} /></label>
+            <label className="text-sm font-bold text-slate-700 md:col-span-2"><span className="flex items-center gap-2"><PawPrint size={16} className="text-teal-700" />Notes for the clinic</span><Textarea variant="booking" value={form.notes} onChange={handleChange('notes')} rows="3" placeholder="Anything the vet should know?" /></label>
           </div>
           {pets.length === 0 && <p className="mt-5 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800">Add a pet before booking an appointment.</p>}
           {error && <p className="mt-5 text-sm font-semibold text-red-600">{error}</p>}

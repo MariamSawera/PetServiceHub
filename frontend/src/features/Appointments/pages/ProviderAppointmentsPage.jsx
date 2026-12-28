@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import { createElement } from 'react';
 import { CalendarDays, Dog, HeartPulse, Scale, Syringe, X } from 'lucide-react';
 import { getProviderAppointments, updateAppointmentStatus } from '../services/appointmentApi';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
+import { useConfirmation } from '../../../app/providers/useConfirmation';
 
 export default function ProviderAppointmentsPage() {
+  const confirm = useConfirmation();
   const [appointments, setAppointments] = useState([]);
   const [state, setState] = useState('loading');
   const [selectedAppointment, setSelectedAppointment] = useState(null);
@@ -12,8 +15,27 @@ export default function ProviderAppointmentsPage() {
   useEffect(() => { load(); }, []);
 
   const changeStatus = async (appointmentId, status) => {
-    await updateAppointmentStatus(appointmentId, status);
-    setAppointments((current) => current.map((appointment) => appointment._id === appointmentId ? { ...appointment, status } : appointment));
+    const appointment = appointments.find((item) => item._id === appointmentId);
+    if (!appointment) return;
+
+    const updateStatus = async () => {
+      await updateAppointmentStatus(appointmentId, status);
+      setAppointments((current) => current.map((item) => item._id === appointmentId ? { ...item, status } : item));
+    };
+
+    if (status === 'cancelled') {
+      await confirm({
+        title: 'Cancel this appointment?',
+        description: `Cancel the appointment for ${appointment.pet?.name || 'this pet'}?`,
+        variant: 'warning',
+        confirmText: 'Cancel appointment',
+        cancelText: 'Keep appointment',
+        onConfirm: updateStatus,
+      });
+      return;
+    }
+
+    await updateStatus();
   };
 
   return (
@@ -22,7 +44,7 @@ export default function ProviderAppointmentsPage() {
         <p className="text-sm font-bold uppercase tracking-[0.2em] text-teal-700">Provider workspace</p>
         <h1 className="mt-3 text-4xl font-black text-slate-950">Appointments</h1>
         <p className="mt-3 text-slate-600">Review and update appointments for your clinics.</p>
-        {state === 'loading' && <p className="mt-8 text-sm text-slate-500">Loading appointments...</p>}
+        {state === 'loading' && <LoadingSkeleton className="mt-8 w-40" label="Loading appointments" />}
         {state === 'error' && <p className="mt-8 rounded-lg bg-red-50 p-4 text-sm font-semibold text-red-700">Could not load appointments.</p>}
         {state === 'ready' && appointments.length === 0 && <p className="mt-8 rounded-2xl border border-dashed border-teal-200 bg-white p-12 text-center text-sm text-slate-500">No appointments yet.</p>}
         {state === 'ready' && appointments.length > 0 && (

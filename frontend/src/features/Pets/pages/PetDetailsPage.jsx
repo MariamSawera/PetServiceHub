@@ -3,8 +3,12 @@ import { ArrowLeft, CalendarDays, Dog, HeartPulse, Pencil, Plus, Scale, Trash2, 
 import { Link, useParams } from 'react-router-dom';
 import VaccinationForm from '../components/VaccinationForm';
 import { createVaccination, deleteVaccination, getPet, updateVaccination } from '../services/petApi';
+import Badge from '../../../components/ui/Badge';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
+import { useConfirmation } from '../../../app/providers/useConfirmation';
 
 export default function PetDetailsPage() {
+  const confirm = useConfirmation();
   const { petId } = useParams();
   const [pet, setPet] = useState(null);
   const [state, setState] = useState('loading');
@@ -66,16 +70,23 @@ export default function PetDetailsPage() {
   };
 
   const handleVaccinationDelete = async (vaccination) => {
-    if (!window.confirm(`Remove the ${vaccination.vaccineName} vaccination?`)) return;
-    try {
-      await deleteVaccination(petId, vaccination._id);
-      setPet((current) => ({ ...current, vaccinations: current.vaccinations.filter((item) => item._id !== vaccination._id) }));
-    } catch {
-      setVaccinationError('Could not delete this vaccination. Please try again.');
-    }
+    await confirm({
+      title: 'Remove this vaccination?',
+      description: `Remove the ${vaccination.vaccineName} vaccination?`,
+      variant: 'danger',
+      confirmText: 'Remove vaccination',
+      onConfirm: async () => {
+        try {
+          await deleteVaccination(petId, vaccination._id);
+          setPet((current) => ({ ...current, vaccinations: current.vaccinations.filter((item) => item._id !== vaccination._id) }));
+        } catch {
+          setVaccinationError('Could not delete this vaccination. Please try again.');
+        }
+      },
+    });
   };
 
-  if (state === 'loading') return <main className="min-h-[60vh] bg-[var(--theme-bg)] px-6 py-12 text-center text-sm text-slate-500 md:px-12">Loading pet details...</main>;
+  if (state === 'loading') return <main className="min-h-[60vh] bg-[var(--theme-bg)] px-6 py-12 text-center md:px-12"><LoadingSkeleton className="mx-auto w-40" label="Loading pet details" /></main>;
 
   if (state === 'error' || !pet) {
     return <main className="min-h-[60vh] bg-[var(--theme-bg)] px-6 py-12 text-center"><h1 className="text-2xl font-bold text-slate-900">Pet not found</h1><Link to="/pets" className="mt-4 inline-flex text-sm font-semibold text-brand-600 hover:underline">Back to my pets</Link></main>;
@@ -209,10 +220,10 @@ function getReminderStatus(nextDueDate, windowDays = 30) {
 
 function ReminderStatus({ nextDueDate, windowDays }) {
   const status = getReminderStatus(nextDueDate, windowDays);
-  if (!status) return <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">No reminder</span>;
+  if (!status) return <Badge variant="custom" weight="semibold" className="bg-slate-100 text-slate-500">No reminder</Badge>;
 
   const reminder = REMINDER_STYLES[status];
-  return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${reminder.className}`}>{reminder.label}</span>;
+  return <Badge variant="custom" weight="semibold" className={reminder.className}>{reminder.label}</Badge>;
 }
 
 function ReminderLegend() {

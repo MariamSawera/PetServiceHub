@@ -162,6 +162,9 @@ import {
 } from 'lucide-react';
 
 import { uploadImage } from '../../../lib/uploadApi';
+import Input from '../../../components/ui/Input';
+import Select from '../../../components/ui/Select';
+import Textarea from '../../../components/ui/Textarea';
 
 const EMPTY_PET = {
   name: '',
@@ -173,9 +176,6 @@ const EMPTY_PET = {
   image: '',
   medicalInfo: '',
 };
-
-const inputClass =
-  'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-4 focus:ring-teal-100';
 
 const getInitialForm = (pet) => ({
   ...EMPTY_PET,
@@ -415,11 +415,11 @@ export default function PetForm({
               Name <span className="text-teal-500">*</span>
             </span>
 
-            <input
+            <Input
+              variant="petProfile"
               required
               value={form.name}
               onChange={handleChange('name')}
-              className={inputClass}
               placeholder="e.g. Luna"
             />
           </label>
@@ -432,18 +432,18 @@ export default function PetForm({
               Species <span className="text-teal-500">*</span>
             </span>
 
-            <select
+            <Select
+              variant="petProfile"
               required
               value={form.species}
               onChange={handleChange('species')}
-              className={inputClass}
             >
               <option value="dog">Dog</option>
               <option value="cat">Cat</option>
               <option value="rabbit">Rabbit</option>
               <option value="bird">Bird</option>
               <option value="other">Other</option>
-            </select>
+            </Select>
           </label>
 
           {/* =====================================================
@@ -454,10 +454,10 @@ export default function PetForm({
               Breed
             </span>
 
-            <input
+            <Input
+              variant="petProfile"
               value={form.breed}
               onChange={handleChange('breed')}
-              className={inputClass}
               placeholder="e.g. Golden Retriever"
             />
           </label>
@@ -470,16 +470,16 @@ export default function PetForm({
               Gender <span className="text-teal-500">*</span>
             </span>
 
-            <select
+            <Select
+              variant="petProfile"
               required
               value={form.gender}
               onChange={handleChange('gender')}
-              className={inputClass}
             >
               <option value="unknown">Select gender</option>
               <option value="male">Male</option>
               <option value="female">Female</option>
-            </select>
+            </Select>
           </label>
 
           {/* =====================================================
@@ -491,11 +491,12 @@ export default function PetForm({
             </span>
 
             <div className="relative">
-              <input
+              <Input
+                variant="petProfile"
                 type="date"
                 value={form.dateOfBirth}
                 onChange={handleChange('dateOfBirth')}
-                className={`${inputClass} pr-11`}
+                className="pr-11"
               />
 
               <CalendarDays
@@ -513,13 +514,13 @@ export default function PetForm({
               Weight (kg) <span className="text-teal-500">*</span>
             </span>
 
-            <input
+            <Input
+              variant="petProfile"
               type="number"
               min="0"
               step="0.1"
               value={form.weight}
               onChange={handleChange('weight')}
-              className={inputClass}
               placeholder="e.g. 12.5"
             />
           </label>
@@ -554,11 +555,12 @@ export default function PetForm({
               Medical notes
             </span>
 
-            <textarea
+            <Textarea
+              variant="petProfile"
               value={form.medicalInfo}
               onChange={handleChange('medicalInfo')}
               rows={5}
-              className={`${inputClass} resize-none leading-6`}
+              className="resize-none leading-6"
               placeholder="Add allergies, medications, conditions, or other notes"
             />
 

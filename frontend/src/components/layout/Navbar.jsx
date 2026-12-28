@@ -24,6 +24,7 @@ import { useAuth } from '../../features/Auth/context/useAuth';
 import { useTenant } from '../../app/providers/tenantContext';
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from '../../features/Notifications/services/notificationApi';
 import { getProfile } from '../../features/Profile/services/profileApi';
+import { enablePushNotifications, listenForPushMessages } from '../../firebase/firebase';
 import pawLogo from '../../assets/paw.png';
 import { getTenantRole } from '../../features/Auth/utils/roleNavigation';
 
@@ -74,6 +75,7 @@ export default function Navbar() {
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [pushStatus, setPushStatus] = useState('idle');
   const [profile, setProfile] = useState(null);
   const notificationRef = useRef(null);
   const mobileNotificationRef = useRef(null);
@@ -89,9 +91,46 @@ export default function Navbar() {
       })
       .catch(() => {});
 
+    const handlePushNotification = () => loadNotifications();
     loadNotifications();
     const interval = window.setInterval(loadNotifications, 60000);
-    return () => window.clearInterval(interval);
+    window.addEventListener('push-notification-received', handlePushNotification);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('push-notification-received', handlePushNotification);
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+
+    let active = true;
+    let unsubscribe = () => {};
+    listenForPushMessages((payload) => {
+      if (!active) return;
+
+      window.dispatchEvent(new Event('push-notification-received'));
+      const { title, body, link, notificationId } = payload.data || {};
+      if (title && 'Notification' in window && Notification.permission === 'granted') {
+        navigator.serviceWorker.ready
+          .then((registration) => registration.showNotification(title, {
+            body: body || '',
+            tag: notificationId || undefined,
+            data: { link: link || '/' },
+          }))
+          .catch((error) => console.error('Foreground push notification display error', error));
+      }
+    })
+      .then((stopListening) => {
+        unsubscribe = stopListening;
+        if (!active) unsubscribe();
+      })
+      .catch((error) => console.error('Foreground push listener error', error));
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [user]);
 
   useEffect(() => {
@@ -155,6 +194,7 @@ export default function Navbar() {
 
   const handleLogout = async () => {
     await logout();
+    setPushStatus('idle');
     navigate('/login');
   };
 
@@ -177,6 +217,16 @@ export default function Navbar() {
     await markAllNotificationsRead().catch(() => {});
     setNotifications((current) => current.map((notification) => ({ ...notification, readAt: notification.readAt || new Date().toISOString() })));
     setUnreadCount(0);
+  };
+
+  const handleEnablePush = async () => {
+    setPushStatus('loading');
+    try {
+      setPushStatus(await enablePushNotifications());
+    } catch (error) {
+      console.error('Enable push notifications error', error);
+      setPushStatus('error');
+    }
   };
 
   const isProvider = tenantRole === 'provider';
@@ -231,7 +281,7 @@ export default function Navbar() {
                   <Bell size={20} />
                   {visibleUnreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{visibleUnreadCount > 99 ? '99+' : visibleUnreadCount}</span>}
                 </button>
-                {notificationOpen && <NotificationPanel notifications={visibleNotifications} onNotificationClick={handleNotificationClick} onMarkAllRead={handleMarkAllRead} />}
+                {notificationOpen && <NotificationPanel notifications={visibleNotifications} onNotificationClick={handleNotificationClick} onMarkAllRead={handleMarkAllRead} pushStatus={pushStatus} onEnablePush={handleEnablePush} />}
               </div>
               <div ref={profileRef} className="relative">
                 <button type="button" onClick={() => setProfileOpen((current) => !current)} className={`flex items-center gap-2 rounded-full px-2 py-1.5 ${isProvider ? 'bg-indigo-50' : 'bg-teal-50'}`} aria-expanded={profileOpen}>
@@ -291,7 +341,7 @@ export default function Navbar() {
                     <span className="flex items-center gap-2"><Bell size={18} /> Notifications</span>
                     {visibleUnreadCount > 0 && <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white">{visibleUnreadCount}</span>}
                   </button>
-                  {notificationOpen && <NotificationPanel notifications={visibleNotifications} onNotificationClick={handleNotificationClick} onMarkAllRead={handleMarkAllRead} mobile />}
+                  {notificationOpen && <NotificationPanel notifications={visibleNotifications} onNotificationClick={handleNotificationClick} onMarkAllRead={handleMarkAllRead} pushStatus={pushStatus} onEnablePush={handleEnablePush} mobile />}
                 </div>
                 <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-700"><Avatar avatar={avatar} initials={initials} provider={isProvider} />{displayName}</div>
                 {/* <button type="button" onClick={handleTenantChange} className="rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:border-teal-300 hover:text-teal-700" title="Change workspace">Workspace: {tenantSlug}</button> */}
@@ -383,9 +433,15 @@ function ProfilePanel({ user, avatar, tenantSlug, onTenantSwitch, onLogout }) {
   );
 }
 
-function NotificationPanel({ notifications, onNotificationClick, onMarkAllRead, mobile = false }) {
+function NotificationPanel({ notifications, onNotificationClick, onMarkAllRead, pushStatus, onEnablePush, mobile = false }) {
   return <div className={`${mobile ? 'mt-1' : 'absolute right-0 top-12 z-50 w-96'} overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg`}>
     <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><p className="text-sm font-bold text-slate-900">Notifications</p><button type="button" onClick={onMarkAllRead} className="text-xs font-semibold text-teal-700 hover:underline">Mark all read</button></div>
+    <div className="border-b border-slate-100 px-4 py-3">
+      {pushStatus === 'enabled' ? <p className="text-xs font-semibold text-emerald-700">Browser push notifications are enabled.</p>
+        : pushStatus === 'denied' ? <p className="text-xs text-slate-500">Notifications are blocked. Allow them in your browser's site settings.</p>
+          : pushStatus === 'unsupported' ? <p className="text-xs text-slate-500">Browser push notifications are not supported here.</p>
+            : <button type="button" onClick={onEnablePush} disabled={pushStatus === 'loading'} className="text-xs font-semibold text-teal-700 hover:underline disabled:opacity-50">{pushStatus === 'loading' ? 'Enabling push notifications...' : pushStatus === 'error' ? 'Try enabling browser notifications again' : 'Enable browser notifications'}</button>}
+    </div>
     <div className="max-h-96 overflow-y-auto">
       {notifications.length === 0 ? <p className="px-4 py-8 text-center text-sm text-slate-500">You are all caught up.</p> : notifications.map((notification) => <button type="button" key={notification._id} onClick={() => onNotificationClick(notification)} className={`block w-full border-b border-slate-50 px-4 py-3 text-left transition-colors hover:bg-teal-50 ${notification.readAt ? 'bg-white' : 'bg-teal-50/60'}`}><div className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${notification.readAt ? 'bg-slate-200' : 'bg-teal-600'}`} /><span><span className="block text-sm font-bold text-slate-800">{notification.title}</span><span className="mt-1 block text-xs leading-5 text-slate-600">{notification.message}</span><span className="mt-1 block text-[11px] text-slate-400">{new Date(notification.createdAt).toLocaleString()}</span></span></div></button>)}
     </div>

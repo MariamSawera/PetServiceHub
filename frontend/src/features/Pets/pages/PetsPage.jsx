@@ -134,6 +134,8 @@ import {
 } from 'lucide-react';
 
 import PetForm from '../components/PetForm';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
+import { useConfirmation } from '../../../app/providers/useConfirmation';
 
 import {
   createPet,
@@ -218,6 +220,7 @@ const getGenderStyles = (gender) => {
 };
 
 export default function PetsPage() {
+  const confirm = useConfirmation();
   const [pets, setPets] = useState([]);
   const [editingPet, setEditingPet] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -268,17 +271,20 @@ export default function PetsPage() {
   };
 
   const handleDelete = async (pet) => {
-    if (!window.confirm(`Remove ${pet.name} from your pets?`)) return;
-
-    try {
-      await deletePet(pet._id);
-
-      setPets((current) =>
-        current.filter((item) => item._id !== pet._id)
-      );
-    } catch {
-      setError('Could not delete this pet. Please try again.');
-    }
+    await confirm({
+      title: 'Remove this pet?',
+      description: `Remove ${pet.name} from your pets?`,
+      variant: 'danger',
+      confirmText: 'Remove pet',
+      onConfirm: async () => {
+        try {
+          await deletePet(pet._id);
+          setPets((current) => current.filter((item) => item._id !== pet._id));
+        } catch {
+          setError('Could not delete this pet. Please try again.');
+        }
+      },
+    });
   };
 
   const openAdd = () => {
@@ -406,11 +412,7 @@ export default function PetsPage() {
         {/* ================= CONTENT ================= */}
         {loading ? (
           <div className="rounded-[28px] border border-slate-100 bg-white px-6 py-20 text-center shadow-sm">
-            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-teal-100 border-t-teal-500" />
-
-            <p className="mt-4 text-sm font-medium text-slate-500">
-              Loading your pets...
-            </p>
+            <LoadingSkeleton variant="panel" className="mx-auto h-12 w-64" label="Loading your pets" />
           </div>
         ) : pets.length === 0 && !showForm ? (
 

@@ -3,9 +3,10 @@ import Clinic from "../models/Clinic.js";
 import Pet from "../models/Pet.js";
 import User from "../models/User.js";
 import sendNotificationEmail from "../utils/sendNotificationEmail.js";
+import { sendPushNotification } from "./pushNotification.service.js";
+import { getVaccinationReminderWindowDays } from "../utils/vaccinationReminder.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const reminderWindowDays = () => Math.min(Math.max(Number(process.env.VACCINATION_REMINDER_DAYS || 30), 1), 365);
 
 const dateKey = (date) => new Date(date).toISOString().slice(0, 10);
 
@@ -21,7 +22,18 @@ export const createNotification = async ({ tenantId, recipient, type, title, mes
   try {
     const notification = await Notification.create({ tenantId, recipient: recipient._id || recipient, type, title, message, link, referenceId, uniqueKey });
     const user = await User.findById(notification.recipient).select("email name");
-    await sendNotificationEmail({ email: user?.email, name: user?.name, title, message }).catch((error) => console.error("notification email error", error));
+    await Promise.all([
+      sendNotificationEmail({ email: user?.email, name: user?.name, title, message })
+        .catch((error) => console.error("notification email error", error)),
+      sendPushNotification({
+        userId: notification.recipient,
+        tenantId,
+        title,
+        message,
+        link,
+        notificationId: notification._id,
+      }).catch((error) => console.error("notification push error", error)),
+    ]);
     return notification;
   } catch (error) {
     if (error.code === 11000) return Notification.findOne({ tenantId, uniqueKey });
@@ -101,7 +113,7 @@ export const createReviewNotification = async (review, type = "review_created") 
 
 export const createVaccinationNotifications = async (now = new Date()) => {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const cutoff = new Date(today + reminderWindowDays() * MS_PER_DAY);
+  const cutoff = new Date(today + getVaccinationReminderWindowDays() * MS_PER_DAY);
   const pets = await Pet.find({ "vaccinations.nextDueDate": { $exists: true, $ne: null, $lte: cutoff } }).select("owner name vaccinations tenantId");
   const notifications = [];
   const recurringUpdates = [];

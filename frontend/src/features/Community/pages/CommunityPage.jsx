@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../Auth/context/useAuth";
 import { uploadImage } from "../../../lib/uploadApi";
+import LoadingSkeleton from "../../../components/ui/LoadingSkeleton";
+import { useConfirmation } from "../../../app/providers/useConfirmation";
 import {
   createComment,
   createPost,
@@ -39,6 +41,7 @@ const categoryLabels = Object.fromEntries(
 
 export default function CommunityPage() {
   const { user } = useAuth();
+  const confirm = useConfirmation();
   const [posts, setPosts] = useState([]);
   const [comments, setComments] = useState({});
   const [drafts, setDrafts] = useState({});
@@ -159,16 +162,23 @@ export default function CommunityPage() {
   };
 
   const handleDeletePost = async (postId) => {
-    if (!window.confirm("Delete this question and its replies?")) return;
-    try {
-      await deletePost(postId);
-      setPosts((current) => current.filter((post) => post._id !== postId));
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message ||
-          "Could not delete this question.",
-      );
-    }
+    await confirm({
+      title: 'Delete this question?',
+      description: 'Delete this question and its replies? This cannot be undone.',
+      variant: 'danger',
+      confirmText: 'Delete question',
+      onConfirm: async () => {
+        try {
+          await deletePost(postId);
+          setPosts((current) => current.filter((post) => post._id !== postId));
+        } catch (requestError) {
+          setError(
+            requestError.response?.data?.message ||
+              'Could not delete this question.',
+          );
+        }
+      },
+    });
   };
 
   const handleEditPost = (post) => {
@@ -215,19 +225,27 @@ export default function CommunityPage() {
   };
 
   const handleDeleteComment = async (postId, commentId) => {
-    try {
-      await deleteComment(commentId);
-      setComments((current) => ({
-        ...current,
-        [postId]: current[postId].filter(
-          (comment) => comment._id !== commentId,
-        ),
-      }));
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message || "Could not delete this reply.",
-      );
-    }
+    await confirm({
+      title: 'Delete this reply?',
+      description: 'This reply will be permanently deleted.',
+      variant: 'danger',
+      confirmText: 'Delete reply',
+      onConfirm: async () => {
+        try {
+          await deleteComment(commentId);
+          setComments((current) => ({
+            ...current,
+            [postId]: current[postId].filter(
+              (comment) => comment._id !== commentId,
+            ),
+          }));
+        } catch (requestError) {
+          setError(
+            requestError.response?.data?.message || 'Could not delete this reply.',
+          );
+        }
+      },
+    });
   };
 
   return (
@@ -294,9 +312,9 @@ export default function CommunityPage() {
             </p>
           )}
           {state === "loading" && (
-            <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              Loading community posts...
-            </p>
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+              <LoadingSkeleton className="mx-auto w-48" label="Loading community posts" />
+            </div>
           )}
           {state === "error" && (
             <p className="rounded-2xl border border-red-100 bg-red-50 p-10 text-center text-sm font-semibold text-red-700">

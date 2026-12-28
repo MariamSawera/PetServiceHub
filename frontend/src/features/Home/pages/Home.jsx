@@ -2,7 +2,7 @@ import Hero from "../components/Hero";
 import QuickActions from "../components/QuickActions";
 import NearbyClinics from "../components/NearbyClinics";
 import TopRatedVets from "../components/TopRatedVets";
-import SymptomCtaBanner from "../components/SymptomCtaBanner";
+import BreedAnalyzerCtaBanner from "../components/BreedAnalyzerCtaBanner";
 import TrustBar from "../components/TrustBar";
 
 export default function Home() {
@@ -14,7 +14,7 @@ export default function Home() {
         <NearbyClinics />
         <TopRatedVets />
       </div>
-      <SymptomCtaBanner />
+      <BreedAnalyzerCtaBanner />
       <TrustBar />
     </main>
   );

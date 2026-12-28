@@ -1,4 +1,5 @@
 
+import { useLayoutEffect } from 'react';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 import AppRoutes from './routes';
@@ -10,6 +11,10 @@ export default function App() {
     || pathname.startsWith('/admin/')
     || pathname === '/platform-admin'
     || pathname.startsWith('/platform-admin/');
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   return (
     <>

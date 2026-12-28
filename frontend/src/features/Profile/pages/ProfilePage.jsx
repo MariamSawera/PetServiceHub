@@ -3,6 +3,9 @@ import { Check, ImagePlus, UserRound } from 'lucide-react';
 import { useAuth } from '../../Auth/context/useAuth';
 import { getProfile, saveProfile } from '../services/profileApi';
 import { uploadImage } from '../../../lib/uploadApi';
+import Badge from '../../../components/ui/Badge';
+import Input from '../../../components/ui/Input';
+import Textarea from '../../../components/ui/Textarea';
 
 const EMPTY_PROFILE = {
   phone: '',
@@ -111,7 +114,7 @@ export default function ProfilePage() {
               {uploading ? 'Uploading...' : 'Change photo'}
               <input type="file" accept="image/*" onChange={handleAvatarChange} disabled={uploading} className="sr-only" />
             </label>
-            <span className="mt-5 inline-flex rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold capitalize text-brand-700">{user?.role || 'user'}</span>
+            <Badge variant="custom" size="md" weight="semibold" className="mt-5 inline-flex capitalize bg-teal-50 text-brand-700">{user?.role || 'user'}</Badge>
           </aside>
 
           <form onSubmit={handleSubmit} className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm sm:p-8">
@@ -124,12 +127,12 @@ export default function ProfilePage() {
               {PROFILE_FIELDS.map(([field, label, type]) => (
                 <label key={field} className={field === 'address' || field === 'avatar' ? 'sm:col-span-2' : ''}>
                   <span className="mb-2 block text-sm font-semibold text-slate-700">{label}</span>
-                  <input type={type} value={form[field]} onChange={handleChange(field)} maxLength={field === 'bio' ? 500 : undefined} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-teal-100" />
+                  <Input variant="profile" type={type} value={form[field]} onChange={handleChange(field)} maxLength={field === 'bio' ? 500 : undefined} />
                 </label>
               ))}
               <label className="sm:col-span-2">
                 <span className="mb-2 block text-sm font-semibold text-slate-700">Bio</span>
-                <textarea value={form.bio} onChange={handleChange('bio')} maxLength={500} rows={4} className="w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-teal-100" />
+                <Textarea variant="profile" value={form.bio} onChange={handleChange('bio')} maxLength={500} rows={4} />
               </label>
             </div>
 

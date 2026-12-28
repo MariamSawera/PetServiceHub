@@ -5,6 +5,7 @@ import { useAuth } from '../../Auth/context/useAuth';
 import { getProviderAppointments } from '../../Appointments/services/appointmentApi';
 import { getOwnedClinics } from '../services/clinicApi';
 import dashboardImage from '../../../assets/vets-dashboard-female.png';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
 
 const formatAppointmentDate = (appointment) => `${new Date(appointment.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${appointment.time}`;
 
@@ -58,7 +59,7 @@ export default function ProviderDashboard() {
         </section>
 
         {state === 'error' && <p className="mt-6 rounded-xl bg-red-50 p-5 text-sm font-semibold text-red-700">Could not load your dashboard data.</p>}
-        {state === 'loading' && <p className="mt-6 text-sm text-slate-500">Loading your dashboard...</p>}
+        {state === 'loading' && <LoadingSkeleton className="mt-6 w-48" label="Loading your dashboard" />}
         {state === 'ready' && <section className="mt-8 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex items-center justify-between gap-4"><div><p className="text-sm font-bold uppercase tracking-[0.16em] text-teal-700">Next appointment</p><h2 className="mt-2 text-2xl font-black text-slate-950">{nextAppointment ? nextAppointment.pet?.name || 'Patient visit' : 'Your schedule is clear'}</h2></div><span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold capitalize text-teal-700">{nextAppointment?.status || 'Available'}</span></div>

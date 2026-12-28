@@ -1,4 +1,4 @@
-# PetServiceHub Current System Architecture
+  # PetServiceHub Current System Architecture
 
 ## 1. System Overview
 
@@ -532,6 +532,16 @@ Booking validation verifies that the pet belongs to the user and the clinic belo
 
 Pet fields include name, species, breed, gender, date of birth, weight, image, medical notes, and embedded vaccinations.
 
+### AI Breed Analyzer
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/breed-analyzer/analyze` | Active tenant member | Validate an image request and pass it to the analyzer service |
+
+The request is `multipart/form-data` with an `image` file (JPEG, PNG, or WEBP; maximum 8 MB), and optional `species` (`dog` or `cat`), `lifeStage` (`puppy_kitten`, `adult`, or `senior`), and `petId`. A supplied pet ID must belong to the authenticated user in the active tenant. Images are validated in memory and are not saved.
+
+The analyzer service currently returns `503 BREED_ANALYZER_NOT_CONFIGURED`. Replace its stub with the model integration later; a successful response should provide breed predictions, care tips, and a non-diagnostic disclaimer.
+
 ### Vaccinations
 
 | Method | Endpoint | Auth | Purpose |
@@ -587,6 +597,8 @@ The reminder window is controlled by `VACCINATION_REMINDER_DAYS`, clamped betwee
 | GET | `/api/notifications` | Protected | List recipient notifications and unread count |
 | PATCH | `/api/notifications/:notificationId/read` | Recipient | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Protected | Mark all recipient notifications read |
+| POST | `/api/notifications/push-token` | Protected | Register this browser's FCM token for the current tenant |
+| DELETE | `/api/notifications/push-token` | Protected | Remove this browser's FCM token for the current tenant |
 
 Notifications are filtered by both `tenantId` and recipient user ID.
 
@@ -607,6 +619,8 @@ Notification delivery:
 - Unread count.
 - 60-second frontend polling.
 - Optional SMTP email when `EMAIL_USER` and `EMAIL_PASSWORD` are configured.
+- Firebase Cloud Messaging push delivery when Firebase Admin credentials are configured. Users opt in from the notification panel; foreground messages refresh the panel and background messages appear as browser notifications. Tokens are associated with the user and tenant and invalid tokens are removed.
+- Web push requires the Firebase Web Push certificate key and is available on HTTPS origins (localhost is permitted for development). Store the backend service-account private key with escaped `\n` sequences; the server normalizes them.
 
 ### Reviews
 
@@ -1054,6 +1068,9 @@ GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 EMAIL_USER=your_smtp_email
 EMAIL_PASSWORD=your_smtp_password_or_app_password
+FIREBASE_PROJECT_ID=your_firebase_project_id
+FIREBASE_CLIENT_EMAIL=your_firebase_service_account_email
+FIREBASE_PRIVATE_KEY=your_firebase_service_account_private_key
 VACCINATION_REMINDER_DAYS=30
 CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
 CLOUDINARY_API_KEY=your_cloudinary_api_key
@@ -1064,6 +1081,13 @@ Frontend `.env`:
 
 ```env
 VITE_TENANT_SLUG=default
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
+VITE_FIREBASE_AUTH_DOMAIN=your_firebase_auth_domain
+VITE_FIREBASE_PROJECT_ID=your_firebase_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_firebase_storage_bucket
+VITE_FIREBASE_MESSAGING_SENDER_ID=your_firebase_messaging_sender_id
+VITE_FIREBASE_APP_ID=your_firebase_web_app_id
+VITE_FIREBASE_VAPID_KEY=your_firebase_web_push_certificate_key
 ```
 
 Development URLs:

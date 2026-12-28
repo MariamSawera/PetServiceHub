@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Pet from "../models/Pet.js";
 import Clinic from "../models/Clinic.js";
+import { getVaccinationReminderWindowDays } from "../utils/vaccinationReminder.js";
 
 const PET_FIELDS = [
   "name",
@@ -24,7 +25,6 @@ const petPayload = (body = {}) => {
 };
 
 const invalidId = (id) => !mongoose.isValidObjectId(id);
-const vaccinationReminderWindowDays = () => Math.min(Math.max(Number(process.env.VACCINATION_REMINDER_DAYS || 30), 1), 365);
 
 const vaccinationPayload = (body = {}) => {
   const fields = ["vaccineName", "dateAdministered", "nextDueDate", "doseNumber", "totalDoses", "recurrenceMonths", "veterinarian", "notes", "certificateUrl", "clinic"];
@@ -68,7 +68,7 @@ export const getPet = async (req, res) => {
       return res.status(404).json({ message: "Pet not found" });
     }
 
-    return res.json({ ...pet.toObject(), reminderWindowDays: vaccinationReminderWindowDays() });
+    return res.json({ ...pet.toObject(), reminderWindowDays: getVaccinationReminderWindowDays() });
   } catch (error) {
     console.error("getPet error", error);
     return res.status(500).json({ message: "Server Error" });

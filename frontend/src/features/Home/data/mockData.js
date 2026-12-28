@@ -5,12 +5,12 @@
 // TODO(backend): GET /api/quick-actions (or keep static if these never change)
 export const quickActions = [
   {
-    id: "symptom-checker",
-    title: "AI Symptom Checker",
-    description: "Analyze your pet's health in seconds",
-    icon: "Stethoscope",
+    id: "breed-analyzer",
+    title: "AI Breed Analyzer",
+    description: "Preview breed insights and personalized care tips",
+    icon: "Sparkles",
     accent: "teal",
-    href: "/symptom-checker",
+    href: "/breed-analyzer",
   },
   {
     id: "book-appointment",

@@ -1,0 +1,10 @@
+import { useContext } from 'react';
+import ConfirmationContext from './confirmationContext';
+
+export function useConfirmation() {
+  const confirm = useContext(ConfirmationContext);
+  if (!confirm) {
+    throw new Error('useConfirmation must be used within a ConfirmationProvider');
+  }
+  return confirm;
+}

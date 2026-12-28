@@ -1,18 +1,18 @@
 import {
-  Stethoscope,
   Calendar,
   PawPrint,
   FileHeart,
   MapPin,
+  Sparkles,
 } from "lucide-react";
 import { quickActions } from "../data/mockData";
 
 const ICONS = {
-  Stethoscope,
   Calendar,
   PawPrint,
   FileHeart,
   MapPin,
+  Sparkles,
 };
 
 const ACCENTS = {

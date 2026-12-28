@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AuthContext } from './authContext';
 import { getCurrentUser, login as loginUser, logout as logoutUser, signup as signupUser } from '../services/authApi';
+import { removePushNotifications } from '../../../firebase/firebase';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -46,6 +47,11 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    try {
+      await removePushNotifications();
+    } catch (error) {
+      console.error('Remove push token on logout error', error);
+    }
     await logoutUser();
     setUser(null);
   };

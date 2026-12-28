@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Building2, CalendarDays, ClipboardList, Globe2, Inbox, LogOut, MessageSquareText, PawPrint, Plus, ShieldCheck, Star, Stethoscope, Trash2, UsersRound } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/context/useAuth';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
+import { useConfirmation } from '../../../app/providers/useConfirmation';
 import {
   createPlatformTenant,
   deletePlatformClinic,
@@ -36,6 +38,7 @@ export default function PlatformAdminPage() {
   const { pathname } = useLocation();
   const isInboxRoute = pathname.replace(/\/$/, '') === '/platform-admin/messages';
   const { logout } = useAuth();
+  const confirm = useConfirmation();
   const [tab, setTab] = useState('tenants');
   const [overview, setOverview] = useState(null);
   const [tenants, setTenants] = useState([]);
@@ -144,6 +147,170 @@ export default function PlatformAdminPage() {
     }
   };
 
+  const runConfirmed = ({ title, description, variant = 'warning', confirmText = 'Confirm', action, errorMessage }) =>
+    confirm({
+      title,
+      description,
+      variant,
+      confirmText,
+      onConfirm: async () => {
+        try {
+          await action();
+        } catch (actionError) {
+          setError(actionError.response?.data?.message || errorMessage);
+        }
+      },
+    });
+
+  const handleDeleteTenant = (tenant) => runConfirmed({
+    title: 'Permanently delete this tenant?',
+    description: `Permanently delete ${tenant.name} and all tenant-owned data? This cannot be undone.`,
+    variant: 'danger',
+    confirmText: 'Delete tenant',
+    errorMessage: 'Could not delete tenant',
+    action: async () => {
+      await deletePlatformTenant(tenant._id);
+      setTenants((current) => current.filter((item) => item._id !== tenant._id));
+    },
+  });
+
+  const handleDeleteClinic = (clinic) => runConfirmed({
+    title: 'Delete this clinic?',
+    description: `Delete ${clinic.name} and its appointments and reviews?`,
+    variant: 'danger',
+    confirmText: 'Delete clinic',
+    errorMessage: 'Could not delete clinic',
+    action: async () => {
+      await deletePlatformClinic(clinic._id);
+      setClinics((current) => current.filter((item) => item._id !== clinic._id));
+    },
+  });
+
+  const handleDeletePost = (post) => runConfirmed({
+    title: 'Delete this post?',
+    description: `Delete "${post.title}" and its comments?`,
+    variant: 'danger',
+    confirmText: 'Delete post',
+    errorMessage: 'Could not delete post',
+    action: async () => {
+      await deletePlatformPost(post._id);
+      setPosts((current) => current.filter((item) => item._id !== post._id));
+    },
+  });
+
+  const handleTenantActiveToggle = (tenant) => {
+    const nextActive = !tenant.active;
+    return runConfirmed({
+      title: `${nextActive ? 'Activate' : 'Deactivate'} this tenant?`,
+      description: `${nextActive ? 'Restore access for' : 'Temporarily prevent access for'} ${tenant.name}?`,
+      variant: 'warning',
+      confirmText: nextActive ? 'Activate tenant' : 'Deactivate tenant',
+      errorMessage: 'Could not update tenant',
+      action: async () => {
+        const { data } = await updatePlatformTenant(tenant._id, { active: nextActive });
+        setTenants((current) => current.map((item) => item._id === tenant._id ? data : item));
+      },
+    });
+  };
+
+  const handleUserTenantChange = (user, nextTenantId) => {
+    if (nextTenantId === user.tenantId?._id) return;
+    const nextTenant = tenants.find((tenant) => tenant._id === nextTenantId);
+    return runConfirmed({
+      title: 'Reassign this user?',
+      description: `Move ${user.name} from ${user.tenantId?.name || 'their current tenant'} to ${nextTenant?.name || 'the selected tenant'}?`,
+      variant: 'warning',
+      confirmText: 'Reassign user',
+      errorMessage: 'Could not reassign user',
+      action: async () => {
+        const { data } = await updatePlatformUser(user._id, { tenantId: nextTenantId });
+        setUsers((current) => current.map((item) => item._id === user._id ? data : item));
+      },
+    });
+  };
+
+  const handleUserRoleChange = (user, nextRole) => {
+    const currentRole = user.role === 'tenant_admin' ? 'admin' : user.role;
+    if (nextRole === currentRole) return;
+    return runConfirmed({
+      title: "Change this user's role?",
+      description: `Change ${user.name}'s role from ${currentRole} to ${nextRole}?`,
+      variant: 'warning',
+      confirmText: 'Update role',
+      errorMessage: 'Could not update role',
+      action: async () => {
+        const { data } = await updatePlatformUser(user._id, { role: nextRole });
+        setUsers((current) => current.map((item) => item._id === user._id ? data : item));
+      },
+    });
+  };
+
+  const handleUserVerificationToggle = (user) => {
+    const nextVerified = !user.isVerified;
+    return runConfirmed({
+      title: `${nextVerified ? 'Verify' : 'Remove verification from'} this user?`,
+      description: `${nextVerified ? 'Mark' : 'Unmark'} ${user.name} as verified?`,
+      variant: 'warning',
+      confirmText: nextVerified ? 'Verify user' : 'Remove verification',
+      errorMessage: 'Could not update verification',
+      action: async () => {
+        const { data } = await updatePlatformUser(user._id, { isVerified: nextVerified });
+        setUsers((current) => current.map((item) => item._id === user._id ? data : item));
+      },
+    });
+  };
+
+  const handleUserSuspensionToggle = (user) => {
+    const nextSuspended = !user.suspended;
+    return runConfirmed({
+      title: `${nextSuspended ? 'Suspend' : 'Restore'} this account?`,
+      description: `${nextSuspended ? 'Prevent' : 'Restore'} ${user.name}'s account access?`,
+      variant: 'warning',
+      confirmText: nextSuspended ? 'Suspend account' : 'Restore account',
+      errorMessage: 'Could not update account',
+      action: async () => {
+        const { data } = await updatePlatformAccountStatus(user._id, nextSuspended);
+        setUsers((current) => current.map((item) => item._id === user._id ? { ...item, suspended: data.suspended } : item));
+      },
+    });
+  };
+
+  const handleMembershipStatusChange = (membership, nextStatus) => {
+    if (nextStatus === membership.status) return;
+    const memberName = membership.userId?.name || 'This member';
+    const tenantName = membership.tenantId?.name || 'this tenant';
+    return runConfirmed({
+      title: `Change ${memberName}'s membership status?`,
+      description: `Change their membership in ${tenantName} from ${membership.status} to ${nextStatus}?`,
+      variant: nextStatus === 'revoked' ? 'danger' : 'warning',
+      confirmText: `Set ${nextStatus}`,
+      errorMessage: 'Could not update membership',
+      action: async () => {
+        const { data } = await updatePlatformMembershipStatus(membership._id, nextStatus);
+        setMemberships((current) => current.map((item) => item._id === membership._id ? data : item));
+      },
+    });
+  };
+
+  const handleMembershipUserSuspensionToggle = (membership) => {
+    const user = membership.userId;
+    if (!user?._id) return;
+    const nextSuspended = !user.suspended;
+    return runConfirmed({
+      title: `${nextSuspended ? 'Suspend' : 'Restore'} this account?`,
+      description: `${nextSuspended ? 'Prevent' : 'Restore'} ${user.name || 'this member'}'s account access?`,
+      variant: 'warning',
+      confirmText: nextSuspended ? 'Suspend account' : 'Restore account',
+      errorMessage: 'Could not update account',
+      action: async () => {
+        await updatePlatformAccountStatus(user._id, nextSuspended);
+        setMemberships((current) => current.map((item) => item.userId?._id === user._id
+          ? { ...item, userId: { ...item.userId, suspended: nextSuspended } }
+          : item));
+      },
+    });
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -197,7 +364,7 @@ export default function PlatformAdminPage() {
 
         <div className="mx-auto max-w-7xl p-5 lg:p-8">
         {error && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</div>}
-        {loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500">Loading...</div> : isInboxRoute ? (
+        {loading ? <div className="rounded-2xl bg-white p-10 text-center"><LoadingSkeleton className="mx-auto w-32" label="Loading platform dashboard" /></div> : isInboxRoute ? (
           <ContactInbox scope="platform" tenants={tenants} />
         ) : (
           <>
@@ -242,9 +409,9 @@ export default function PlatformAdminPage() {
                       <tr key={tenant._id} className="border-t border-slate-100">
                         <td className="px-5 py-4 font-bold text-slate-900">{tenant.name}</td>
                         <td className="px-5 py-4 font-mono text-xs text-slate-500">{tenant.slug}</td>
-                        <td className="px-5 py-4"><button type="button" onClick={async () => { try { const { data } = await updatePlatformTenant(tenant._id, { active: !tenant.active }); setTenants((current) => current.map((item) => item._id === tenant._id ? data : item)); } catch (e) { setError(e.response?.data?.message || 'Could not update tenant'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${tenant.active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{tenant.active ? 'Active' : 'Inactive'}</button></td>
+                        <td className="px-5 py-4"><button type="button" onClick={() => handleTenantActiveToggle(tenant)} className={`rounded-full px-3 py-1 text-xs font-bold ${tenant.active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{tenant.active ? 'Active' : 'Inactive'}</button></td>
                         <td className="px-5 py-4 text-slate-500">{tenant.createdAt ? new Date(tenant.createdAt).toLocaleDateString() : '-'}</td>
-                        <td className="px-5 py-4"><div className="flex gap-2"><button type="button" onClick={() => setEditingTenant({ ...tenant, branding: tenant.branding || {} })} className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-700">Edit</button>{tenant.slug !== 'default' && <button type="button" aria-label={`Delete ${tenant.name}`} onClick={async () => { if (!window.confirm(`Permanently delete ${tenant.name} and all tenant-owned data? This cannot be undone.`)) return; try { await deletePlatformTenant(tenant._id); setTenants((current) => current.filter((item) => item._id !== tenant._id)); } catch (e) { setError(e.response?.data?.message || 'Could not delete tenant'); } }} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"><Trash2 size={15} /></button>}</div></td>
+                        <td className="px-5 py-4"><div className="flex gap-2"><button type="button" onClick={() => setEditingTenant({ ...tenant, branding: tenant.branding || {} })} className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-700">Edit</button>{tenant.slug !== 'default' && <button type="button" aria-label={`Delete ${tenant.name}`} onClick={() => handleDeleteTenant(tenant)} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"><Trash2 size={15} /></button>}</div></td>
                       </tr>
                     ))}</tbody>
                   </table></div>
@@ -259,11 +426,11 @@ export default function PlatformAdminPage() {
                   <tbody>{users.map((item) => (
                     <tr key={item._id} className="border-t border-slate-100">
                       <td className="px-5 py-4"><p className="font-bold text-slate-900">{item.name}</p><p className="text-xs text-slate-400">{item.email}</p></td>
-                      <td className="px-5 py-4"><select value={item.tenantId?._id || ''} onChange={async (event) => { try { const { data } = await updatePlatformUser(item._id, { tenantId: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not reassign user'); } }} className="max-w-48 rounded-lg border border-slate-200 px-2 py-2">{tenants.map((tenant) => <option key={tenant._id} value={tenant._id}>{tenant.name}</option>)}</select></td>
-                      <td className="px-5 py-4"><select value={item.role === 'tenant_admin' ? 'admin' : item.role} onChange={async (event) => { try { const { data } = await updatePlatformUser(item._id, { role: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update role'); } }} className="rounded-lg border border-slate-200 px-2 py-2"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option><option value="platform_admin">Platform admin</option></select></td>
+                      <td className="px-5 py-4"><select value={item.tenantId?._id || ''} onChange={(event) => handleUserTenantChange(item, event.target.value)} className="max-w-48 rounded-lg border border-slate-200 px-2 py-2">{tenants.map((tenant) => <option key={tenant._id} value={tenant._id}>{tenant.name}</option>)}</select></td>
+                      <td className="px-5 py-4"><select value={item.role === 'tenant_admin' ? 'admin' : item.role} onChange={(event) => handleUserRoleChange(item, event.target.value)} className="rounded-lg border border-slate-200 px-2 py-2"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option><option value="platform_admin">Platform admin</option></select></td>
                       <td className="px-5 py-4"><div className="flex flex-wrap gap-2">
-                        <button type="button" onClick={async () => { try { const { data } = await updatePlatformUser(item._id, { isVerified: !item.isVerified }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update verification'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.isVerified ? 'Verified' : 'Not verified'}</button>
-                        <button type="button" onClick={async () => { try { const { data } = await updatePlatformAccountStatus(item._id, !item.suspended); setUsers((current) => current.map((user) => user._id === item._id ? { ...user, suspended: data.suspended } : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update account'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.suspended ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{item.suspended ? 'Account suspended' : 'Suspend account'}</button>
+                        <button type="button" onClick={() => handleUserVerificationToggle(item)} className={`rounded-full px-3 py-1 text-xs font-bold ${item.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.isVerified ? 'Verified' : 'Not verified'}</button>
+                        <button type="button" onClick={() => handleUserSuspensionToggle(item)} className={`rounded-full px-3 py-1 text-xs font-bold ${item.suspended ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{item.suspended ? 'Account suspended' : 'Suspend account'}</button>
                       </div></td>
                     </tr>
                   ))}</tbody>
@@ -277,7 +444,7 @@ export default function PlatformAdminPage() {
                   <article key={clinic._id} className="rounded-2xl border border-slate-200 bg-white p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div><div className="flex items-center gap-2"><Stethoscope size={17} className="text-violet-600" /><h2 className="font-black text-slate-950">{clinic.name}</h2></div><p className="mt-2 text-sm text-slate-500">{clinic.tenantId?.name || 'Unknown tenant'}</p><p className="mt-1 text-xs text-slate-400">{clinic.owner?.name} • {clinic.owner?.email}</p></div>
-                      <button type="button" aria-label={`Delete ${clinic.name}`} onClick={async () => { if (!window.confirm(`Delete ${clinic.name} and its appointments/reviews?`)) return; try { await deletePlatformClinic(clinic._id); setClinics((current) => current.filter((item) => item._id !== clinic._id)); } catch (e) { setError(e.response?.data?.message || 'Could not delete clinic'); } }} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><Trash2 size={17} /></button>
+                      <button type="button" aria-label={`Delete ${clinic.name}`} onClick={() => handleDeleteClinic(clinic)} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><Trash2 size={17} /></button>
                     </div>
                   </article>
                 ))}
@@ -289,7 +456,7 @@ export default function PlatformAdminPage() {
                 {posts.map((post) => (
                   <article key={post._id} className="flex items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5">
                     <div><div className="flex items-center gap-2"><MessageSquareText size={17} className="text-violet-600" /><h2 className="font-black text-slate-950">{post.title}</h2></div><p className="mt-1 text-xs text-slate-400">{post.tenantId?.name} • {post.author?.name}</p><p className="mt-3 line-clamp-3 text-sm text-slate-700">{post.content}</p></div>
-                    <button type="button" aria-label={`Delete ${post.title}`} onClick={async () => { if (!window.confirm(`Delete "${post.title}" and its comments?`)) return; try { await deletePlatformPost(post._id); setPosts((current) => current.filter((item) => item._id !== post._id)); } catch (e) { setError(e.response?.data?.message || 'Could not delete post'); } }} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><Trash2 size={17} /></button>
+                    <button type="button" aria-label={`Delete ${post.title}`} onClick={() => handleDeletePost(post)} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><Trash2 size={17} /></button>
                   </article>
                 ))}
               </div>
@@ -327,20 +494,8 @@ export default function PlatformAdminPage() {
                       <td className="px-5 py-4"><p className="font-bold text-slate-900">{membership.userId?.name || 'Unnamed account'}</p><p className="text-xs text-slate-400">{membership.userId?.email || 'Email unavailable'}</p></td>
                       <td className="px-5 py-4 text-slate-700">{membership.tenantId?.name || 'Tenant unavailable'}</td>
                       <td className="px-5 py-4 text-slate-700">{membership.role}</td>
-                      <td className="px-5 py-4"><select value={membership.status} onChange={async (event) => {
-                        const nextStatus = event.target.value;
-                        if (nextStatus === membership.status) return;
-                        const memberName = membership.userId?.name || 'this member';
-                        const tenantName = membership.tenantId?.name || 'this tenant';
-                        if (!window.confirm(`Change ${memberName}'s membership in ${tenantName} from ${membership.status} to ${nextStatus}?`)) return;
-                        try {
-                          const { data } = await updatePlatformMembershipStatus(membership._id, nextStatus);
-                          setMemberships((current) => current.map((item) => item._id === membership._id ? data : item));
-                        } catch (e) {
-                          setError(e.response?.data?.message || 'Could not update membership');
-                        }
-                      }} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
-                      <td className="px-5 py-4"><button type="button" disabled={!membership.userId?._id} onClick={async () => { try { await updatePlatformAccountStatus(membership.userId._id, !membership.userId.suspended); setMemberships((current) => current.map((item) => item.userId?._id === membership.userId._id ? { ...item, userId: { ...item.userId, suspended: !membership.userId.suspended } } : item)); } catch (e) { setError(e.response?.data?.message || 'Could not update account'); } }} className={`rounded-full px-3 py-1 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${membership.userId?.suspended ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{membership.userId?.suspended ? 'Suspended' : 'Active'}</button></td>
+                      <td className="px-5 py-4"><select value={membership.status} onChange={(event) => handleMembershipStatusChange(membership, event.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
+                      <td className="px-5 py-4"><button type="button" disabled={!membership.userId?._id} onClick={() => handleMembershipUserSuspensionToggle(membership)} className={`rounded-full px-3 py-1 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${membership.userId?.suspended ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{membership.userId?.suspended ? 'Suspended' : 'Active'}</button></td>
                     </tr>
                   ))}</tbody>
                 </table></div>

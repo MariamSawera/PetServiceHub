@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
 
+const pushTokenSchema = new mongoose.Schema({
+  token: { type: String, required: true },
+  tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
+}, { _id: false });
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -63,6 +68,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ["local", "google"],
       default: "local",
+    },
+
+    pushTokens: {
+      type: [pushTokenSchema],
+      default: [],
+      select: false,
     },
   },
   {

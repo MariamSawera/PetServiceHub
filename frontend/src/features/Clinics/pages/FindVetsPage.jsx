@@ -3,6 +3,7 @@ import { ArrowRight, LocateFixed, MapPin, Search, Star, Stethoscope } from 'luci
 import { Link } from 'react-router-dom';
 import ClinicMap from '../components/ClinicMap';
 import { getClinics, getNearbyClinics } from '../services/clinicApi';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
 
 function ClinicCard({ clinic, onSelect }) {
   const specialty = clinic.specialties?.[0] || clinic.services?.[0] || 'Veterinary care';
@@ -174,7 +175,7 @@ export default function FindVetsPage() {
           </div>
         </div>
 
-        {state === 'loading' && <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">Loading clinics...</div>}
+        {state === 'loading' && <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-12 text-center"><LoadingSkeleton className="mx-auto w-36" label="Loading clinics" /></div>}
         {state === 'error' && <div className="mt-6 rounded-2xl border border-red-100 bg-red-50 p-12 text-center text-sm font-semibold text-red-700">Could not load clinics. Please try again.</div>}
         {state === 'ready' && (
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)] lg:items-start">

@@ -30,6 +30,9 @@ import {
 } from '../services/adminApi';
 import { useAuth } from '../../Auth/context/useAuth';
 import ContactInbox from '../components/ContactInbox';
+import Badge from '../../../components/ui/Badge';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
+import { useConfirmation } from '../../../app/providers/useConfirmation';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -47,13 +50,13 @@ const dateLabel = (value) => value
   : '-';
 
 const StatusBadge = ({ value }) => {
-  const colors = {
-    pending: 'bg-amber-50 text-amber-700',
-    confirmed: 'bg-sky-50 text-sky-700',
-    completed: 'bg-emerald-50 text-emerald-700',
-    cancelled: 'bg-rose-50 text-rose-700',
+  const variants = {
+    pending: 'amber',
+    confirmed: 'sky',
+    completed: 'emerald',
+    cancelled: 'rose',
   };
-  return <span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${colors[value] || 'bg-slate-100 text-slate-600'}`}>{value}</span>;
+  return <Badge variant={variants[value] || 'slate'} className="capitalize">{value}</Badge>;
 };
 
 export default function AdminDashboardPage() {
@@ -61,6 +64,7 @@ export default function AdminDashboardPage() {
   const { pathname } = useLocation();
   const isInboxRoute = pathname.replace(/\/$/, '') === '/admin/messages';
   const { user: currentUser, logout } = useAuth();
+  const confirm = useConfirmation();
   const [tab, setTab] = useState('overview');
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
@@ -105,14 +109,108 @@ export default function AdminDashboardPage() {
   };
 
   const removeWithConfirm = async (message, action, onSuccess) => {
-    if (!window.confirm(message)) return;
-    try {
-      await action();
-      onSuccess();
-      setError('');
-    } catch (removeError) {
-      setError(removeError.response?.data?.message || 'Could not complete the action');
+    await confirm({
+      title: 'Delete this item?',
+      description: message,
+      variant: 'danger',
+      confirmText: 'Delete',
+      onConfirm: async () => {
+        try {
+          await action();
+          onSuccess();
+          setError('');
+        } catch (removeError) {
+          setError(removeError.response?.data?.message || 'Could not complete the action');
+        }
+      },
+    });
+  };
+
+  const handleUserRoleChange = async (item, nextRole) => {
+    const currentRole = item.membership?.role === 'tenant_admin'
+      ? 'admin'
+      : (item.membership?.role || item.role);
+    if (nextRole === currentRole) return;
+
+    await confirm({
+      title: "Change this user's role?",
+      description: `Change ${item.name}'s role from ${currentRole} to ${nextRole}?`,
+      variant: 'warning',
+      confirmText: 'Update role',
+      onConfirm: async () => {
+        try {
+          const { data } = await updateAdminUser(item._id, { role: nextRole });
+          setUsers((current) => current.map((user) => user._id === item._id ? data : user));
+        } catch (requestError) {
+          setError(requestError.response?.data?.message || 'Could not update role');
+        }
+      },
+    });
+  };
+
+  const handleUserVerificationToggle = async (item) => {
+    const nextVerified = !item.membership?.isVerified;
+    await confirm({
+      title: `${nextVerified ? 'Verify' : 'Remove verification from'} this user?`,
+      description: `${nextVerified ? 'Mark' : 'Unmark'} ${item.name} as verified?`,
+      variant: 'warning',
+      confirmText: nextVerified ? 'Verify user' : 'Remove verification',
+      onConfirm: async () => {
+        try {
+          const { data } = await updateAdminUser(item._id, { isVerified: nextVerified });
+          setUsers((current) => current.map((user) => user._id === item._id ? data : user));
+        } catch (requestError) {
+          setError(requestError.response?.data?.message || 'Could not update verification');
+        }
+      },
+    });
+  };
+
+  const handleMembershipStatusChange = async (item, nextStatus) => {
+    const currentStatus = item.membership?.status || 'active';
+    if (nextStatus === currentStatus) return;
+
+    await confirm({
+      title: 'Change membership status?',
+      description: `Change ${item.name}'s membership from ${currentStatus} to ${nextStatus}?`,
+      variant: 'warning',
+      confirmText: 'Update membership',
+      onConfirm: async () => {
+        try {
+          const { data } = await updateAdminUser(item._id, { membershipStatus: nextStatus });
+          setUsers((current) => current.map((user) => user._id === item._id ? data : user));
+        } catch (requestError) {
+          setError(requestError.response?.data?.message || 'Could not update membership');
+        }
+      },
+    });
+  };
+
+  const handleAppointmentStatusChange = async (appointment, nextStatus) => {
+    if (nextStatus === appointment.status) return;
+
+    const updateStatus = async () => {
+      try {
+        const { data } = await updateAdminAppointment(appointment._id, nextStatus);
+        setAppointments((current) => current.map((item) => item._id === appointment._id ? data : item));
+      } catch (requestError) {
+        setError(requestError.response?.data?.message || 'Could not update appointment');
+      }
+    };
+
+    if (nextStatus === 'cancelled') {
+      await confirm({
+        title: 'Cancel this appointment?',
+        description: 'This will cancel the appointment for the pet owner and clinic.',
+        variant: 'warning',
+        confirmText: 'Cancel appointment',
+        cancelText: 'Keep appointment',
+        onConfirm: updateStatus,
+      });
+      return;
     }
+
+    await updateStatus();
   };
 
   const handleLogout = async () => {
@@ -173,7 +271,7 @@ export default function AdminDashboardPage() {
         <div className="mx-auto max-w-7xl p-5 lg:p-8">
           {error && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</div>}
           {loading ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading...</div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center"><LoadingSkeleton className="mx-auto w-32" label="Loading admin dashboard" /></div>
           ) : isInboxRoute ? (
             <ContactInbox scope="tenant" />
           ) : (
@@ -215,20 +313,9 @@ export default function AdminDashboardPage() {
                     <tbody>{users.map((item) => (
                       <tr key={item._id} className="border-t border-slate-100">
                         <td className="px-5 py-4"><p className="font-bold text-slate-900">{item.name}</p><p className="text-xs text-slate-400">{item.email}</p></td>
-                        <td className="px-5 py-4"><select value={item.membership?.role === 'tenant_admin' ? 'admin' : (item.membership?.role || item.role)} disabled={item._id === currentUser?._id} onChange={async (event) => { try { const { data } = await updateAdminUser(item._id, { role: event.target.value }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update role'); } }} className="rounded-lg border border-slate-200 px-2 py-2 font-semibold disabled:cursor-not-allowed disabled:bg-slate-100"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option></select></td>
-                        <td className="px-5 py-4"><button type="button" onClick={async () => { try { const { data } = await updateAdminUser(item._id, { isVerified: !item.membership?.isVerified }); setUsers((current) => current.map((user) => user._id === item._id ? data : user)); } catch (e) { setError(e.response?.data?.message || 'Could not update verification'); } }} className={`rounded-full px-3 py-1 text-xs font-bold ${item.membership?.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.membership?.isVerified ? 'Verified' : 'Not verified'}</button></td>
-                        <td className="px-5 py-4"><select value={item.membership?.status || 'active'} onChange={async (event) => {
-                          const nextStatus = event.target.value;
-                          const currentStatus = item.membership?.status || 'active';
-                          if (nextStatus === currentStatus) return;
-                          if (!window.confirm(`Change ${item.name}'s membership from ${currentStatus} to ${nextStatus}?`)) return;
-                          try {
-                            const { data } = await updateAdminUser(item._id, { membershipStatus: nextStatus });
-                            setUsers((current) => current.map((user) => user._id === item._id ? data : user));
-                          } catch (e) {
-                            setError(e.response?.data?.message || 'Could not update membership');
-                          }
-                        }} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
+                        <td className="px-5 py-4"><select value={item.membership?.role === 'tenant_admin' ? 'admin' : (item.membership?.role || item.role)} disabled={item._id === currentUser?._id} onChange={(event) => handleUserRoleChange(item, event.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 font-semibold disabled:cursor-not-allowed disabled:bg-slate-100"><option value="user">User</option><option value="provider">Provider</option><option value="admin">Tenant admin</option></select></td>
+                        <td className="px-5 py-4"><button type="button" onClick={() => handleUserVerificationToggle(item)} className={`rounded-full px-3 py-1 text-xs font-bold ${item.membership?.isVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.membership?.isVerified ? 'Verified' : 'Not verified'}</button></td>
+                        <td className="px-5 py-4"><select value={item.membership?.status || 'active'} onChange={(event) => handleMembershipStatusChange(item, event.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold"><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></td>
                         <td className="px-5 py-4 text-slate-500">{dateLabel(item.membership?.createdAt || item.createdAt)}</td>
                       </tr>
                     ))}</tbody>
@@ -252,7 +339,7 @@ export default function AdminDashboardPage() {
                   <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-left text-sm">
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">User / Pet</th><th className="px-5 py-3">Clinic</th><th className="px-5 py-3">Date</th><th className="px-5 py-3">Status</th></tr></thead>
                     <tbody>{appointments.map((appointment) => (
-                      <tr key={appointment._id} className="border-t border-slate-100"><td className="px-5 py-4"><p className="font-bold text-slate-900">{appointment.user?.name}</p><p className="text-xs text-slate-400">{appointment.pet?.name}</p></td><td className="px-5 py-4 text-slate-600">{appointment.clinic?.name}</td><td className="px-5 py-4 text-slate-500">{dateLabel(appointment.date)}</td><td className="px-5 py-4"><select value={appointment.status} onChange={async (event) => { try { const { data } = await updateAdminAppointment(appointment._id, event.target.value); setAppointments((current) => current.map((item) => item._id === appointment._id ? data : item)); } catch (e) { setError(e.response?.data?.message || 'Could not update appointment'); } }} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold capitalize"><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></td></tr>
+                      <tr key={appointment._id} className="border-t border-slate-100"><td className="px-5 py-4"><p className="font-bold text-slate-900">{appointment.user?.name}</p><p className="text-xs text-slate-400">{appointment.pet?.name}</p></td><td className="px-5 py-4 text-slate-600">{appointment.clinic?.name}</td><td className="px-5 py-4 text-slate-500">{dateLabel(appointment.date)}</td><td className="px-5 py-4"><select value={appointment.status} onChange={(event) => handleAppointmentStatusChange(appointment, event.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold capitalize"><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></td></tr>
                     ))}</tbody>
                   </table></div>
                 </div>

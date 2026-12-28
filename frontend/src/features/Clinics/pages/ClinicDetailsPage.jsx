@@ -5,6 +5,7 @@ import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap 
 import L from 'leaflet';
 import { getClinic } from '../services/clinicApi';
 import api from '../../../lib/axios';
+import LoadingSkeleton from '../../../components/ui/LoadingSkeleton';
 
 const clinicIcon = L.divIcon({
   className: 'clinic-marker',
@@ -82,7 +83,7 @@ export default function ClinicDetailsPage() {
     }, () => setDirections({ status: 'denied', location: null, route: null }), { enableHighAccuracy: true, timeout: 10000 });
   };
 
-  if (state === 'loading') return <main className="min-h-[70vh] px-6 py-16 text-center text-sm text-slate-500">Loading clinic details...</main>;
+  if (state === 'loading') return <main className="min-h-[70vh] px-6 py-16 text-center"><LoadingSkeleton className="mx-auto w-44" label="Loading clinic details" /></main>;
   if (state === 'error' || !clinic) return <main className="min-h-[70vh] px-6 py-16 text-center text-sm font-semibold text-red-700">Clinic not found.</main>;
 
   return (

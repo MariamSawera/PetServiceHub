@@ -1,7 +1,7 @@
 import Pet from "../models/Pet.js";
+import { getVaccinationReminderWindowDays } from "../utils/vaccinationReminder.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const reminderWindowDays = () => Math.min(Math.max(Number(process.env.VACCINATION_REMINDER_DAYS || 30), 1), 365);
 
 const startOfTodayUtc = () => {
   const today = new Date();
@@ -18,7 +18,7 @@ export const listReminders = async (req, res) => {
   try {
     const pets = await Pet.find({ owner: req.user._id, tenantId: req.tenantId }).select("name species vaccinations");
     const today = startOfTodayUtc();
-    const windowDays = reminderWindowDays();
+    const windowDays = getVaccinationReminderWindowDays();
     const reminders = pets.flatMap((pet) => pet.vaccinations
       .filter((vaccination) => vaccination.nextDueDate)
       .map((vaccination) => {
